@@ -1,0 +1,104 @@
+
+name: SearchSerialsVKS Build & Deploy
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+  pull_request:
+    branches:
+      - main
+      - master
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows 64-bit
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: true
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+
+      - name: Configure GCC
+        shell: pwsh
+        run: |
+          echo "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
+
+      - name: Verify Go
+        run: go version
+
+      - name: Download dependencies
+        run: go mod tidy
+
+      - name: Format source
+        run: gofmt -w cmd internal
+
+      - name: Run tests
+        run: go test -v ./...
+
+      - name: Build Windows EXE
+        shell: pwsh
+        run: |
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          $env:CGO_ENABLED = "1"
+
+          New-Item -ItemType Directory -Force -Path dist
+
+          go build `
+            -trimpath `
+            -ldflags="-s -w" `
+            -o dist/SearchSerialsVKS.exe `
+            ./cmd/searchserialsvks
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SearchSerialsVKS-Windows-x64
+          path: dist/SearchSerialsVKS.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  source-package:
+    name: Package Source Code
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Create source ZIP
+        run: |
+          zip -r SearchSerialsVKS-Source.zip . \
+            -x ".git/*" \
+            -x "dist/*" \
+            -x "*.db" \
+            -x "*.sqlite"
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: SearchSerialsVKS-Source
+          path: SearchSerialsVKS-Source.zip
+          retention-days: 30
