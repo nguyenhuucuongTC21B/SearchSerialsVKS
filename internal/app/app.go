@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -23,14 +25,11 @@ import (
 )
 
 type Desktop struct {
-	App          fyne.App
-	Window       fyne.Window
-	Store        *database.Store
-	Scanner      *scanner.Scanner
-	Results      []scanner.ScanResult
-	Language     string
-	DatabasePath string
-	StartupError string
+	App      fyne.App
+	Window   fyne.Window
+	Scanner  *scanner.Scanner
+	Results  []scanner.ScanResult
+	Language string
 
 	URLInput   *widget.Entry
 	BatchInput *widget.Entry
@@ -45,6 +44,9 @@ type Desktop struct {
 	History       []scanner.ScanResult
 
 	activeView string
+	storeMu    sync.RWMutex
+	store      *database.Store
+	dbPath     string
 }
 
 func New() (*Desktop, error) {
@@ -58,32 +60,90 @@ func New() (*Desktop, error) {
 		Results:  []scanner.ScanResult{},
 	}
 
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		d.StartupError = fmt.Sprintf("Không thể xác định thư mục cấu hình: %v", err)
-	} else {
-		appDir := filepath.Join(configDir, "SearchSerialsVKS")
-		if err := os.MkdirAll(appDir, 0755); err != nil {
-			d.StartupError = fmt.Sprintf("Không thể tạo thư mục dữ liệu: %v", err)
-		} else {
-			d.DatabasePath = filepath.Join(appDir, "searchserialsvks.db")
-			store, err := database.NewStore(d.DatabasePath)
-			if err != nil {
-				d.StartupError = fmt.Sprintf("Không thể mở database: %v", err)
-			} else {
-				d.Store = store
-			}
-		}
-	}
-
 	d.Window.Resize(fyne.NewSize(1100, 750))
 
 	return d, nil
 }
 
 func (d *Desktop) Run() {
+	log.Print("Building application UI")
 	d.buildUI()
+	d.Status.SetText("Đang khởi tạo database...")
+	go d.initializeStore()
+	log.Print("UI built; starting Fyne event loop")
 	d.Window.ShowAndRun()
+	log.Print("Fyne event loop exited")
+}
+
+func (d *Desktop) Close() error {
+	d.storeMu.Lock()
+	store := d.store
+	d.store = nil
+	d.storeMu.Unlock()
+	if store == nil {
+		return nil
+	}
+	return store.Close()
+}
+
+func (d *Desktop) initializeStore() {
+	log.Print("Initializing database storage")
+
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		message := fmt.Sprintf("Không thể xác định thư mục cấu hình: %v", err)
+		log.Print(message)
+		d.setStartupError(message)
+		return
+	}
+
+	appDir := filepath.Join(configDir, "SearchSerialsVKS")
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		message := fmt.Sprintf("Không thể tạo thư mục dữ liệu: %v", err)
+		log.Print(message)
+		d.setStartupError(message)
+		return
+	}
+
+	path := filepath.Join(appDir, "searchserialsvks.db")
+	d.storeMu.Lock()
+	d.dbPath = path
+	d.storeMu.Unlock()
+
+	store, err := database.NewStore(path)
+	if err != nil {
+		message := fmt.Sprintf("Không thể mở database: %v", err)
+		log.Print(message)
+		d.setStartupError(message)
+		return
+	}
+
+	d.storeMu.Lock()
+	d.store = store
+	d.storeMu.Unlock()
+	log.Print("Database initialized")
+	fyne.Do(func() {
+		d.Status.SetText("READY")
+		d.showView(d.activeView)
+	})
+}
+
+func (d *Desktop) setStartupError(message string) {
+	fyne.Do(func() {
+		d.Status.SetText(message)
+	})
+}
+
+func (d *Desktop) databaseStore() *database.Store {
+	d.storeMu.RLock()
+	defer d.storeMu.RUnlock()
+	return d.store
+}
+
+func (d *Desktop) databasePath() string {
+	d.storeMu.RLock()
+	defer d.storeMu.RUnlock()
+	return d.dbPath
 }
 
 func (d *Desktop) text(vi, en string) string {
@@ -108,9 +168,6 @@ func (d *Desktop) buildUI() {
 	d.Output.Disable()
 
 	d.Status = widget.NewLabel("READY")
-	if d.StartupError != "" {
-		d.Status.SetText(d.StartupError)
-	}
 	d.Progress = widget.NewProgressBar()
 	d.Progress.SetValue(0)
 
@@ -426,10 +483,11 @@ func (d *Desktop) buildFindingsTable() *widget.Table {
 }
 
 func (d *Desktop) loadHistory() []scanner.ScanResult {
-	if d.Store == nil {
+	store := d.databaseStore()
+	if store == nil {
 		return nil
 	}
-	history, err := d.Store.History()
+	history, err := store.History()
 	if err != nil {
 		d.Status.SetText(err.Error())
 		return nil
@@ -532,7 +590,7 @@ func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 	)
 	language.SetSelected(d.Language)
 
-	dbLabel := widget.NewLabel("SQLite: " + d.DatabasePath)
+	dbLabel := widget.NewLabel("SQLite: " + d.databasePath())
 	authorLabel := widget.NewLabel(d.text(
 		"Tác giả: Nguyễn Hữu Cường",
 		"Author: Nguyen Huu Cuong",
@@ -632,8 +690,8 @@ func (d *Desktop) startScan() {
 				result,
 			)
 
-			if d.Store != nil {
-				_ = d.Store.Save(result)
+			if store := d.databaseStore(); store != nil {
+				_ = store.Save(result)
 			}
 		}
 

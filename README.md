@@ -55,6 +55,14 @@ Output:
 
     dist/SearchSerialsVKS.exe
 
+## Troubleshooting
+
+If the process appears in Task Manager but no window is visible, check:
+
+    %TEMP%\SearchSerialsVKS-startup.log
+
+The log records whether startup reached the Fyne event loop. Database initialization runs after the UI starts so a slow or unavailable user-data directory does not prevent the window from opening.
+
 ## Security
 
 Only scan systems for which you have
