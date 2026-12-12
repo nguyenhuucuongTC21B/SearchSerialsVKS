@@ -1,4 +1,3 @@
-
 package main
 
 import (
@@ -10,10 +9,16 @@ import (
 func main() {
 	desktop, err := app.New()
 	if err != nil {
-		log.Fatal("Application initialization failed:", err)
+		log.Printf("Application initialization failed: %v", err)
 	}
 
-	defer desktop.Store.Close()
+	if desktop == nil {
+		return
+	}
+
+	if desktop.Store != nil {
+		defer desktop.Store.Close()
+	}
 
 	desktop.Run()
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -21,12 +23,14 @@ import (
 )
 
 type Desktop struct {
-	App      fyne.App
-	Window   fyne.Window
-	Store    *database.Store
-	Scanner  *scanner.Scanner
-	Results  []scanner.ScanResult
-	Language string
+	App          fyne.App
+	Window       fyne.Window
+	Store        *database.Store
+	Scanner      *scanner.Scanner
+	Results      []scanner.ScanResult
+	Language     string
+	DatabasePath string
+	StartupError string
 
 	URLInput   *widget.Entry
 	BatchInput *widget.Entry
@@ -44,20 +48,32 @@ type Desktop struct {
 }
 
 func New() (*Desktop, error) {
-	store, err := database.NewStore("searchserialsvks.db")
-	if err != nil {
-		return nil, err
-	}
-
 	a := app.NewWithID("com.searchserialsvks.desktop")
 	a.Settings().SetTheme(theme.DarkTheme())
 
 	d := &Desktop{
 		App:      a,
 		Window:   a.NewWindow("SearchSerialsVKS V2.0 PRO"),
-		Store:    store,
 		Language: "VI",
 		Results:  []scanner.ScanResult{},
+	}
+
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		d.StartupError = fmt.Sprintf("Không thể xác định thư mục cấu hình: %v", err)
+	} else {
+		appDir := filepath.Join(configDir, "SearchSerialsVKS")
+		if err := os.MkdirAll(appDir, 0755); err != nil {
+			d.StartupError = fmt.Sprintf("Không thể tạo thư mục dữ liệu: %v", err)
+		} else {
+			d.DatabasePath = filepath.Join(appDir, "searchserialsvks.db")
+			store, err := database.NewStore(d.DatabasePath)
+			if err != nil {
+				d.StartupError = fmt.Sprintf("Không thể mở database: %v", err)
+			} else {
+				d.Store = store
+			}
+		}
 	}
 
 	d.Window.Resize(fyne.NewSize(1100, 750))
@@ -92,6 +108,9 @@ func (d *Desktop) buildUI() {
 	d.Output.Disable()
 
 	d.Status = widget.NewLabel("READY")
+	if d.StartupError != "" {
+		d.Status.SetText(d.StartupError)
+	}
 	d.Progress = widget.NewProgressBar()
 	d.Progress.SetValue(0)
 
@@ -513,7 +532,7 @@ func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 	)
 	language.SetSelected(d.Language)
 
-	dbLabel := widget.NewLabel("SQLite: searchserialsvks.db")
+	dbLabel := widget.NewLabel("SQLite: " + d.DatabasePath)
 	authorLabel := widget.NewLabel(d.text(
 		"Tác giả: Nguyễn Hữu Cường",
 		"Author: Nguyen Huu Cuong",
