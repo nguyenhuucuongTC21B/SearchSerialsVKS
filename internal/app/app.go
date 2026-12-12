@@ -1,14 +1,16 @@
-
 package app
 
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -31,6 +33,14 @@ type Desktop struct {
 	Output     *widget.Entry
 	Status     *widget.Label
 	Consent    *widget.Check
+
+	Content       *fyne.Container
+	Progress      *widget.ProgressBar
+	FindingsTable *widget.Table
+	HistoryTable  *widget.Table
+	History       []scanner.ScanResult
+
+	activeView string
 }
 
 func New() (*Desktop, error) {
@@ -82,9 +92,14 @@ func (d *Desktop) buildUI() {
 	d.Output.Disable()
 
 	d.Status = widget.NewLabel("READY")
+	d.Progress = widget.NewProgressBar()
+	d.Progress.SetValue(0)
 
 	d.Consent = widget.NewCheck(
-		"I confirm that I am authorized to test these targets",
+		d.text(
+			"Xác nhận tôi có quyền kiểm thử các mục tiêu này",
+			"I confirm that I am authorized to test these targets",
+		),
 		nil,
 	)
 
@@ -97,73 +112,425 @@ func (d *Desktop) buildUI() {
 	)
 	language.SetSelected(d.Language)
 
-	startButton := widget.NewButton(
-		"START SCAN",
-		d.startScan,
+	sidebar := d.buildSidebar(language)
+	topbar := d.buildTopBar()
+
+	d.Content = container.NewStack(d.buildDashboard())
+	body := container.NewBorder(topbar, d.buildFooter(), sidebar, nil, d.Content)
+
+	d.Window.SetContent(body)
+	d.showView(d.activeView)
+}
+
+func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
+	title := canvas.NewText("SEARCHSERIALS", color.NRGBA{R: 79, G: 213, B: 255, A: 255})
+	title.TextSize = 16
+	title.TextStyle = fyne.TextStyle{Bold: true}
+
+	subtitle := canvas.NewText("VKS / SECURITY", color.NRGBA{R: 130, G: 150, B: 170, A: 255})
+	subtitle.TextSize = 10
+
+	navItems := []struct {
+		key   string
+		label string
+		icon  string
+	}{
+		{"dashboard", d.text("Dashboard", "Dashboard"), "◆"},
+		{"scanner", d.text("Scanner", "Scanner"), "⌖"},
+		{"history", d.text("Lịch sử", "History"), "◷"},
+		{"reports", d.text("Báo cáo", "Reports"), "▤"},
+		{"settings", d.text("Cài đặt", "Settings"), "⚙"},
+	}
+
+	items := []fyne.CanvasObject{
+		container.NewVBox(title, subtitle),
+		canvas.NewRectangle(color.Transparent),
+	}
+
+	for _, item := range navItems {
+		item := item
+		button := widget.NewButton(item.icon+"  "+item.label, func() {
+			d.showView(item.key)
+		})
+		button.Importance = widget.LowImportance
+		items = append(items, button)
+	}
+
+	return container.NewVBox(
+		append(items,
+			layout.NewSpacer(),
+			container.NewHBox(widget.NewLabel("LANG"), language),
+		)...,
+	)
+}
+
+func (d *Desktop) buildTopBar() fyne.CanvasObject {
+	title := widget.NewLabelWithStyle(
+		d.text("TRUNG TÂM QUẢN TRỊ AN TOÀN", "SECURITY CONTROL CENTER"),
+		fyne.TextAlignLeading,
+		fyne.TextStyle{Bold: true},
+	)
+	status := container.NewHBox(
+		canvas.NewText("●", color.NRGBA{R: 55, G: 214, B: 139, A: 255}),
+		widget.NewLabel(d.text("Hệ thống sẵn sàng", "System ready")),
+	)
+	return container.NewBorder(nil, nil, nil, status, title)
+}
+
+func (d *Desktop) buildFooter() fyne.CanvasObject {
+	left := widget.NewLabel(d.text(
+		"© Nguyễn Hữu Cường",
+		"© Nguyen Huu Cuong",
+	))
+	right := widget.NewLabel("0905666624  •  doremon.dn01@gmail.com")
+	return container.NewBorder(nil, nil, left, right)
+}
+
+func (d *Desktop) showView(view string) {
+	if d.Content == nil {
+		return
+	}
+
+	d.activeView = view
+	switch view {
+	case "scanner":
+		d.Content.Objects = []fyne.CanvasObject{d.buildScannerView()}
+	case "history":
+		d.Content.Objects = []fyne.CanvasObject{d.buildHistoryView()}
+	case "reports":
+		d.Content.Objects = []fyne.CanvasObject{d.buildReportsView()}
+	case "settings":
+		d.Content.Objects = []fyne.CanvasObject{d.buildSettingsView()}
+	default:
+		d.Content.Objects = []fyne.CanvasObject{d.buildDashboard()}
+	}
+	d.Content.Refresh()
+}
+
+func (d *Desktop) buildDashboard() fyne.CanvasObject {
+	history := d.loadHistory()
+	results := append([]scanner.ScanResult{}, d.Results...)
+	results = append(results, history...)
+
+	total, completed, high, review := 0, 0, 0, 0
+	for _, result := range results {
+		total++
+		if result.Status == "COMPLETED" {
+			completed++
+		}
+		for _, finding := range result.Findings {
+			if finding.Severity == scanner.SeverityHigh {
+				high++
+			}
+			if finding.Severity == scanner.SeverityReview {
+				review++
+			}
+		}
+	}
+
+	cards := container.NewGridWithColumns(
+		4,
+		d.statCard(d.text("Tổng lần quét", "Total scans"), fmt.Sprintf("%d", total), "#4FD5FF"),
+		d.statCard(d.text("Hoàn thành", "Completed"), fmt.Sprintf("%d", completed), "#55D68B"),
+		d.statCard(d.text("Rủi ro cao", "High risk"), fmt.Sprintf("%d", high), "#FF5F6D"),
+		d.statCard(d.text("Cần xem xét", "Needs review"), fmt.Sprintf("%d", review), "#FFB74D"),
 	)
 
-	jsonButton := widget.NewButton(
-		"EXPORT JSON",
-		d.exportJSON,
+	d.FindingsTable = d.buildFindingsTable()
+	tablePanel := d.panel(
+		d.text("KẾT QUẢ GẦN NHẤT", "RECENT FINDINGS"),
+		d.FindingsTable,
 	)
 
-	csvButton := widget.NewButton(
-		"EXPORT CSV",
-		d.exportCSV,
+	title := widget.NewLabelWithStyle(
+		d.text("Tổng quan bảo mật", "Security overview"),
+		fyne.TextAlignLeading,
+		fyne.TextStyle{Bold: true},
 	)
+	subtitle := widget.NewLabel(d.text(
+		"Chỉ số quét và phát hiện rủi ro",
+		"Scan activity and risk findings",
+	))
 
-	pdfButton := widget.NewButton(
-		"EXPORT PDF",
-		d.exportPDF,
+	return container.NewVScroll(container.NewVBox(
+		title,
+		subtitle,
+		cards,
+		tablePanel,
+	))
+}
+
+func (d *Desktop) statCard(label, value, hex string) fyne.CanvasObject {
+	rectangle := canvas.NewRectangle(color.NRGBA{R: 22, G: 31, B: 44, A: 255})
+	rectangle.CornerRadius = 10
+
+	accent := canvas.NewRectangle(parseHex(hex))
+	accent.SetMinSize(fyne.NewSize(5, 70))
+
+	valueText := canvas.NewText(value, parseHex(hex))
+	valueText.TextSize = 28
+	valueText.TextStyle = fyne.TextStyle{Bold: true}
+
+	labelText := canvas.NewText(label, color.NRGBA{R: 170, G: 184, B: 198, A: 255})
+
+	content := container.NewBorder(nil, nil, accent, nil, container.NewVBox(valueText, labelText))
+	return container.NewStack(rectangle, container.NewPadded(content))
+}
+
+func parseHex(hex string) color.NRGBA {
+	var r, g, b uint8
+	_, _ = fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b)
+	return color.NRGBA{R: r, G: g, B: b, A: 255}
+}
+
+func (d *Desktop) panel(title string, content fyne.CanvasObject) fyne.CanvasObject {
+	background := canvas.NewRectangle(color.NRGBA{R: 18, G: 27, B: 39, A: 255})
+	background.CornerRadius = 10
+
+	titleLabel := canvas.NewText(title, color.NRGBA{R: 210, G: 225, B: 238, A: 255})
+	titleLabel.TextStyle = fyne.TextStyle{Bold: true}
+
+	return container.NewStack(
+		background,
+		container.NewPadded(container.NewBorder(
+			titleLabel,
+			nil,
+			nil,
+			nil,
+			content,
+		)),
 	)
+}
 
-	header := container.NewVBox(
-		widget.NewLabelWithStyle(
-			"SEARCHSERIALSVKS",
-			fyne.TextAlignCenter,
-			fyne.TextStyle{Bold: true},
-		),
-		widget.NewLabel(
-			"Enterprise Security Audit Platform",
-		),
-	)
+func (d *Desktop) buildScannerView() fyne.CanvasObject {
+	startButton := widget.NewButton(d.text("BẮT ĐẦU QUÉT", "START SCAN"), d.startScan)
+	startButton.Importance = widget.HighImportance
 
-	inputs := container.NewVBox(
-		widget.NewLabel(
-			d.text("Target URL", "Target URL"),
-		),
-		d.URLInput,
-		widget.NewLabel(
-			d.text("Batch URLs", "Batch URLs"),
-		),
-		d.BatchInput,
-		d.Consent,
-		container.NewHBox(
-			language,
-			startButton,
-		),
-	)
-
-	exports := container.NewHBox(
-		jsonButton,
-		csvButton,
-		pdfButton,
-	)
-
-	content := container.NewBorder(
+	singlePanel := d.panel(
+		d.text("QUÉT URL ĐƠN", "URL SCAN"),
 		container.NewVBox(
-			header,
-			inputs,
-			exports,
+			d.URLInput,
+			d.Consent,
+		),
+	)
+
+	batchPanel := d.panel(
+		d.text("QUÉT HÀNG LOẠT", "BATCH SCAN"),
+		d.BatchInput,
+	)
+
+	d.FindingsTable = d.buildFindingsTable()
+
+	actionBar := container.NewBorder(
+		nil,
+		nil,
+		container.NewVBox(d.Status, d.Progress),
+		startButton,
+	)
+
+	return container.NewVSplit(
+		container.NewVScroll(container.NewVBox(
+			singlePanel,
+			batchPanel,
+			actionBar,
+		)),
+		d.panel(d.text("KẾT QUẢ PHÁT HIỆN", "FINDINGS"), d.FindingsTable),
+	)
+}
+
+func (d *Desktop) buildFindingsTable() *widget.Table {
+	table := widget.NewTable(
+		func() (int, int) {
+			count := 0
+			for _, result := range d.Results {
+				count += len(result.Findings)
+			}
+			if count == 0 {
+				return 1, 5
+			}
+			return count + 1, 5
+		},
+		func() fyne.CanvasObject {
+			return widget.NewLabel("...")
+		},
+		func(id widget.TableCellID, object fyne.CanvasObject) {
+			label := object.(*widget.Label)
+			if id.Row == 0 {
+				headers := []string{
+					d.text("Mức độ", "Severity"),
+					d.text("Danh mục", "Category"),
+					d.text("Phát hiện", "Finding"),
+					d.text("Bằng chứng", "Evidence"),
+					d.text("Khuyến nghị", "Remediation"),
+				}
+				if len(d.Results) == 0 {
+					if id.Col == 0 {
+						label.SetText(d.text("Chưa có dữ liệu", "No data"))
+					} else {
+						label.SetText("")
+					}
+					return
+				}
+				label.SetText(headers[id.Col])
+				return
+			}
+
+			var finding *scanner.Finding
+			row := id.Row - 1
+			for _, result := range d.Results {
+				if row < len(result.Findings) {
+					finding = &result.Findings[row]
+					break
+				}
+				row -= len(result.Findings)
+			}
+			if finding == nil {
+				label.SetText("")
+				return
+			}
+			values := []string{
+				string(finding.Severity),
+				finding.Category,
+				finding.Title,
+				finding.Evidence,
+				finding.Remediation,
+			}
+			label.SetText(values[id.Col])
+		},
+	)
+	table.SetColumnWidth(0, 90)
+	table.SetColumnWidth(1, 120)
+	table.SetColumnWidth(2, 220)
+	table.SetColumnWidth(3, 240)
+	table.SetColumnWidth(4, 260)
+	return table
+}
+
+func (d *Desktop) loadHistory() []scanner.ScanResult {
+	if d.Store == nil {
+		return nil
+	}
+	history, err := d.Store.History()
+	if err != nil {
+		d.Status.SetText(err.Error())
+		return nil
+	}
+	d.History = history
+	return history
+}
+
+func (d *Desktop) buildHistoryView() fyne.CanvasObject {
+	history := d.loadHistory()
+
+	table := widget.NewTable(
+		func() (int, int) {
+			if len(history) == 0 {
+				return 1, 5
+			}
+			return len(history) + 1, 5
+		},
+		func() fyne.CanvasObject {
+			return widget.NewLabel("...")
+		},
+		func(id widget.TableCellID, object fyne.CanvasObject) {
+			label := object.(*widget.Label)
+			if id.Row == 0 {
+				headers := []string{
+					d.text("Thời gian", "Date"),
+					d.text("Mục tiêu", "Target"),
+					"Status",
+					d.text("Phát hiện", "Findings"),
+					d.text("Trạng thái lỗi", "Error"),
+				}
+				label.SetText(headers[id.Col])
+				return
+			}
+			result := history[id.Row-1]
+			values := []string{
+				result.StartedAt.Format("2006-01-02 15:04"),
+				result.Target,
+				result.Status,
+				fmt.Sprintf("%d", len(result.Findings)),
+				result.Error,
+			}
+			label.SetText(values[id.Col])
+		},
+	)
+	table.SetColumnWidth(0, 150)
+	table.SetColumnWidth(1, 260)
+	table.SetColumnWidth(2, 110)
+	table.SetColumnWidth(3, 100)
+	table.SetColumnWidth(4, 300)
+
+	clearHistory := widget.NewButton(d.text("Tải lại", "Refresh"), func() {
+		d.showView("history")
+	})
+	clearHistory.Importance = widget.MediumImportance
+
+	return d.panel(
+		d.text("LỊCH SỬ QUÉT", "SCAN HISTORY"),
+		container.NewBorder(
+			container.NewHBox(clearHistory),
+			nil,
+			nil,
+			nil,
+			table,
+		),
+	)
+}
+
+func (d *Desktop) buildReportsView() fyne.CanvasObject {
+	jsonButton := widget.NewButton("EXPORT JSON", d.exportJSON)
+	csvButton := widget.NewButton("EXPORT CSV", d.exportCSV)
+	pdfButton := widget.NewButton("EXPORT PDF", d.exportPDF)
+
+	jsonButton.Importance = widget.HighImportance
+	csvButton.Importance = widget.MediumImportance
+	pdfButton.Importance = widget.MediumImportance
+
+	reportsPanel := d.panel(
+		d.text("TRUNG TÂM BÁO CÁO", "REPORT CENTER"),
+		container.NewVBox(
+			widget.NewLabel(d.text(
+				"Xuất kết quả quét hiện tại sang định dạng phù hợp.",
+				"Export current scan results to the required format.",
+			)),
+			container.NewGridWithColumns(3, jsonButton, csvButton, pdfButton),
 			d.Status,
 		),
-		nil,
-		nil,
-		nil,
-		d.Output,
 	)
 
-	d.Window.SetContent(content)
+	return container.NewVScroll(reportsPanel)
+}
+
+func (d *Desktop) buildSettingsView() fyne.CanvasObject {
+	language := widget.NewSelect(
+		[]string{"VI", "EN"},
+		func(value string) {
+			d.Language = value
+			d.buildUI()
+		},
+	)
+	language.SetSelected(d.Language)
+
+	dbLabel := widget.NewLabel("SQLite: searchserialsvks.db")
+	authorLabel := widget.NewLabel(d.text(
+		"Tác giả: Nguyễn Hữu Cường",
+		"Author: Nguyen Huu Cuong",
+	))
+
+	return d.panel(
+		d.text("CÀI ĐẶT", "SETTINGS"),
+		container.NewVBox(
+			widget.NewLabel(d.text("Ngôn ngữ giao diện", "Interface language")),
+			language,
+			widget.NewSeparator(),
+			dbLabel,
+			authorLabel,
+			widget.NewLabel("0905666624"),
+			widget.NewLabel("doremon.dn01@gmail.com"),
+		),
+	)
 }
 
 func (d *Desktop) startScan() {
@@ -227,6 +594,7 @@ func (d *Desktop) startScan() {
 
 	d.Scanner = scanner.NewScanner(scope)
 	d.Results = nil
+	d.Progress.SetValue(0.05)
 
 	d.Status.SetText("SCANNING")
 
@@ -251,7 +619,11 @@ func (d *Desktop) startScan() {
 		}
 
 		fyne.Do(func() {
+			d.Progress.SetValue(1)
 			d.showResults()
+			if d.FindingsTable != nil {
+				d.FindingsTable.Refresh()
+			}
 		})
 	}()
 }
