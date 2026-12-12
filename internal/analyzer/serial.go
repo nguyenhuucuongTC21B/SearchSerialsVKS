@@ -2,7 +2,6 @@
 package analyzer
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -11,6 +10,10 @@ import (
 
 func AnalyzeSerial(doc *goquery.Document) []scanner.Finding {
 	var findings []scanner.Finding
+
+	if doc == nil {
+		return findings
+	}
 
 	text := strings.ToLower(doc.Text())
 
@@ -33,25 +36,27 @@ func AnalyzeSerial(doc *goquery.Document) []scanner.Finding {
 		}
 	}
 
-	// Ch? phát hi?n d?u hi?u tham chi?u trong mã JavaScript.
-	// Không d?c ho?c thu th?p giá tr? Serial th?c t?.
-
-	scriptPattern := regexp.MustCompile(
-		`(?i)(serial|license).{0,80}(valid|active|check)`,
-	)
+	scriptPattern := []string{
+		"license",
+		"serial",
+		"activation",
+	}
 
 	doc.Find("script").Each(
 		func(i int, script *goquery.Selection) {
-			content := script.Text()
+			content := strings.ToLower(script.Text())
 
-			if scriptPattern.MatchString(content) {
-				findings = append(findings, scanner.Finding{
-					Category: "Serial Analyzer",
-					Severity: scanner.SeverityReview,
-					Title: "Client-side license logic requires review",
-					Evidence: "Possible license validation reference",
-					Remediation: "Verify that license decisions are enforced server-side.",
-				})
+			for _, keyword := range scriptPattern {
+				if strings.Contains(content, keyword) {
+					findings = append(findings, scanner.Finding{
+						Category: "Serial Analyzer",
+						Severity: scanner.SeverityReview,
+						Title: "Client-side license reference detected",
+						Evidence: keyword,
+						Remediation: "Verify license decisions server-side.",
+					})
+					break
+				}
 			}
 		},
 	)

@@ -19,18 +19,18 @@ import (
 )
 
 type Desktop struct {
-	App     fyne.App
-	Window  fyne.Window
-	Store   *database.Store
-	Scanner *scanner.Scanner
-
-	Results []scanner.ScanResult
+	App      fyne.App
+	Window   fyne.Window
+	Store    *database.Store
+	Scanner  *scanner.Scanner
+	Results  []scanner.ScanResult
 	Language string
 
 	URLInput   *widget.Entry
 	BatchInput *widget.Entry
 	Output     *widget.Entry
 	Status     *widget.Label
+	Consent    *widget.Check
 }
 
 func New() (*Desktop, error) {
@@ -73,7 +73,7 @@ func (d *Desktop) buildUI() {
 
 	d.BatchInput = widget.NewMultiLineEntry()
 	d.BatchInput.SetPlaceHolder(
-		"M?i dòng m?t URL / One URL per line",
+		"One URL per line",
 	)
 	d.BatchInput.SetMinRowsVisible(5)
 
@@ -81,7 +81,12 @@ func (d *Desktop) buildUI() {
 	d.Output.SetMinRowsVisible(16)
 	d.Output.Disable()
 
-	d.Status = widget.NewLabel("READY / S?N SÀNG")
+	d.Status = widget.NewLabel("READY")
+
+	d.Consent = widget.NewCheck(
+		"I confirm that I am authorized to test these targets",
+		nil,
+	)
 
 	language := widget.NewSelect(
 		[]string{"VI", "EN"},
@@ -90,10 +95,10 @@ func (d *Desktop) buildUI() {
 			d.buildUI()
 		},
 	)
-	language.SetSelected("VI")
+	language.SetSelected(d.Language)
 
 	startButton := widget.NewButton(
-		"START SCAN / B?T Ð?U",
+		"START SCAN",
 		d.startScan,
 	)
 
@@ -125,14 +130,18 @@ func (d *Desktop) buildUI() {
 
 	inputs := container.NewVBox(
 		widget.NewLabel(
-			d.text("Ð?a ch? URL", "Target URL"),
+			d.text("Target URL", "Target URL"),
 		),
 		d.URLInput,
 		widget.NewLabel(
-			d.text("Danh sách URL", "Batch URLs"),
+			d.text("Batch URLs", "Batch URLs"),
 		),
 		d.BatchInput,
-		container.NewHBox(language, startButton),
+		d.Consent,
+		container.NewHBox(
+			language,
+			startButton,
+		),
 	)
 
 	exports := container.NewHBox(
@@ -142,7 +151,12 @@ func (d *Desktop) buildUI() {
 	)
 
 	content := container.NewBorder(
-		container.NewVBox(header, inputs, exports, d.Status),
+		container.NewVBox(
+			header,
+			inputs,
+			exports,
+			d.Status,
+		),
 		nil,
 		nil,
 		nil,
@@ -153,6 +167,11 @@ func (d *Desktop) buildUI() {
 }
 
 func (d *Desktop) startScan() {
+	if !d.Consent.Checked {
+		d.Status.SetText("Authorization required")
+		return
+	}
+
 	targets := []string{}
 
 	if value := strings.TrimSpace(d.URLInput.Text); value != "" {
@@ -160,10 +179,10 @@ func (d *Desktop) startScan() {
 	}
 
 	for _, value := range strings.Split(
-		d.BatchInput.Text, "\n",
+		d.BatchInput.Text,
+		"\n",
 	) {
 		value = strings.TrimSpace(value)
-
 		if value != "" {
 			targets = append(targets, value)
 		}
@@ -172,15 +191,12 @@ func (d *Desktop) startScan() {
 	targets = scanner.UniqueTargets(targets)
 
 	if len(targets) == 0 {
-		d.Status.SetText(
-			d.text("Chua nh?p URL", "No URL provided"),
-		)
+		d.Status.SetText("No URL provided")
 		return
 	}
 
-	// Ngu?i dùng ph?i xác nh?n ph?m vi du?c phép ki?m th?.
-	// Không t? d?ng cho phép t?t c? m?c tiêu.
-
+	// Explicit authorization scope.
+	// Do not automatically authorize arbitrary targets.
 	scopeHosts := []string{}
 
 	for _, target := range targets {
@@ -190,9 +206,19 @@ func (d *Desktop) startScan() {
 		}
 
 		parsed, err := security.ParseTarget(normalized)
-		if err == nil {
-			scopeHosts = append(scopeHosts, parsed.Hostname())
+		if err != nil {
+			continue
 		}
+
+		scopeHosts = append(
+			scopeHosts,
+			parsed.Hostname(),
+		)
+	}
+
+	if len(scopeHosts) == 0 {
+		d.Status.SetText("No valid targets")
+		return
 	}
 
 	scope := security.Scope{
@@ -202,7 +228,7 @@ func (d *Desktop) startScan() {
 	d.Scanner = scanner.NewScanner(scope)
 	d.Results = nil
 
-	d.Status.SetText("SCANNING...")
+	d.Status.SetText("SCANNING")
 
 	go func() {
 		ctx := context.Background()
@@ -214,14 +240,19 @@ func (d *Desktop) startScan() {
 		)
 
 		for _, result := range results {
-			d.Results = append(d.Results, result)
+			d.Results = append(
+				d.Results,
+				result,
+			)
 
 			if d.Store != nil {
 				_ = d.Store.Save(result)
 			}
 		}
 
-		d.showResults()
+		fyne.Do(func() {
+			d.showResults()
+		})
 	}()
 }
 
@@ -246,8 +277,14 @@ func (d *Desktop) showResults() {
 
 			fmt.Fprintf(
 				&output,
-				"Evidence: %s\n\n",
+				"Evidence: %s\n",
 				finding.Evidence,
+			)
+
+			fmt.Fprintf(
+				&output,
+				"Recommendation: %s\n\n",
+				finding.Remediation,
 			)
 		}
 	}
@@ -264,6 +301,7 @@ func (d *Desktop) exportJSON() {
 		d.Status.SetText(err.Error())
 		return
 	}
+
 	d.Status.SetText("JSON exported")
 }
 
@@ -275,6 +313,7 @@ func (d *Desktop) exportCSV() {
 		d.Status.SetText(err.Error())
 		return
 	}
+
 	d.Status.SetText("CSV exported")
 }
 
@@ -286,5 +325,6 @@ func (d *Desktop) exportPDF() {
 		d.Status.SetText(err.Error())
 		return
 	}
+
 	d.Status.SetText("PDF exported")
 }
