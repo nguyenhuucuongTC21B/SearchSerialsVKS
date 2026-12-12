@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/yourusername/SearchSerialsVKS/internal/scanner"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/scanner"
 )
 
 func AnalyzeLogin(doc *goquery.Document) []scanner.Finding {

@@ -12,10 +12,10 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/yourusername/SearchSerialsVKS/internal/database"
-	"github.com/yourusername/SearchSerialsVKS/internal/reports"
-	"github.com/yourusername/SearchSerialsVKS/internal/scanner"
-	"github.com/yourusername/SearchSerialsVKS/internal/security"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/database"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/reports"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/scanner"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/security"
 )
 
 type Desktop struct {

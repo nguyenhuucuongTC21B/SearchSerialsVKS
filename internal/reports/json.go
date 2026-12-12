@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/yourusername/SearchSerialsVKS/internal/scanner"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/scanner"
 )
 
 func ExportJSON(

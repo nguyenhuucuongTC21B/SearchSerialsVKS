@@ -8,7 +8,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/yourusername/SearchSerialsVKS/internal/scanner"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/scanner"
 )
 
 type Store struct {

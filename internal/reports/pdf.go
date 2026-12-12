@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jung-kurt/gofpdf"
-	"github.com/yourusername/SearchSerialsVKS/internal/scanner"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/scanner"
 )
 
 func ExportPDF(
