@@ -12,7 +12,7 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 
-	"github.com/yourusername/SearchSerialsVKS/internal/security"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/security"
 )
 
 type Scanner struct {
@@ -22,7 +22,7 @@ type Scanner struct {
 
 func NewScanner(scope security.Scope) *Scanner {
 	return &Scanner{
-		Scope: scope,
+		Scope:  scope,
 		Client: security.NewHTTPClient(),
 	}
 }
@@ -31,16 +31,17 @@ func (s *Scanner) ScanURL(
 	ctx context.Context,
 	target string,
 ) ScanResult {
-	now := time.Now()
+	started := time.Now()
 
 	result := ScanResult{
 		Target:    target,
 		Status:    "RUNNING",
-		StartedAt: now,
+		StartedAt: started,
 		Pages:     []PageResult{},
 		Findings:  []Finding{},
 	}
 
+	// Validate authorization scope.
 	if err := s.Scope.Allows(target); err != nil {
 		result.Status = "BLOCKED"
 		result.Error = err.Error()
@@ -56,6 +57,7 @@ func (s *Scanner) ScanURL(
 		return result
 	}
 
+	// Check DNS resolution before making a request.
 	if err := security.CheckDNS(ctx, u.Hostname()); err != nil {
 		result.Status = "BLOCKED"
 		result.Error = err.Error()
@@ -83,7 +85,6 @@ func (s *Scanner) ScanURL(
 	)
 
 	resp, err := s.Client.Do(req)
-
 	if err != nil {
 		result.Status = "FAILED"
 		result.Error = err.Error()
@@ -99,22 +100,44 @@ func (s *Scanner) ScanURL(
 		Findings:   []Finding{},
 	}
 
+	// Analyze HTTP security headers.
 	s.analyzeHeaders(resp, &page)
 
+	// Analyze HTML content using a strict size limit.
 	contentType := resp.Header.Get("Content-Type")
 
-	if strings.Contains(contentType, "text/html") {
-		limited := io.LimitReader(resp.Body, 2*1024*1024)
+	if strings.Contains(
+		strings.ToLower(contentType),
+		"text/html",
+	) {
+		body := io.LimitReader(
+			resp.Body,
+			2*1024*1024,
+		)
 
-		doc, parseErr := goquery.NewDocumentFromReader(limited)
+		doc, parseErr := goquery.NewDocumentFromReader(body)
 
 		if parseErr == nil {
 			s.analyzeHTML(doc, &page)
+		} else {
+			result.Findings = append(
+				result.Findings,
+				Finding{
+					Category: "HTML",
+					Severity: SeverityInfo,
+					Title: "HTML parsing failed",
+					Evidence: parseErr.Error(),
+					Remediation: "Review the response content.",
+				},
+			)
 		}
 	}
 
 	result.Pages = append(result.Pages, page)
-	result.Findings = append(result.Findings, page.Findings...)
+	result.Findings = append(
+		result.Findings,
+		page.Findings...,
+	)
 
 	result.Status = "COMPLETED"
 	result.FinishedAt = time.Now()
@@ -122,6 +145,7 @@ func (s *Scanner) ScanURL(
 	return result
 }
 
+// Analyze HTTP response headers.
 func (s *Scanner) analyzeHeaders(
 	resp *http.Response,
 	page *PageResult,
@@ -129,8 +153,10 @@ func (s *Scanner) analyzeHeaders(
 	checks := map[string]string{
 		"Content-Security-Policy":
 			"Content Security Policy is missing",
+
 		"X-Content-Type-Options":
 			"Content type protection is missing",
+
 		"Referrer-Policy":
 			"Referrer Policy is missing",
 	}
@@ -145,14 +171,17 @@ func (s *Scanner) analyzeHeaders(
 					Title: message,
 					Evidence: header,
 					Remediation: fmt.Sprintf(
-						"Review and configure %s", header,
+						"Review and configure %s",
+						header,
 					),
 				},
 			)
 		}
 	}
 
-	if resp.Request.URL.Scheme != "https" {
+	if resp.Request != nil &&
+		resp.Request.URL.Scheme != "https" {
+
 		page.Findings = append(
 			page.Findings,
 			Finding{
@@ -166,10 +195,12 @@ func (s *Scanner) analyzeHeaders(
 	}
 }
 
+// Analyze HTML for passive security indicators.
 func (s *Scanner) analyzeHTML(
 	doc *goquery.Document,
 	page *PageResult,
 ) {
+	// Login indicators.
 	doc.Find("input[type=password]").Each(
 		func(i int, selection *goquery.Selection) {
 			page.Findings = append(
@@ -179,32 +210,100 @@ func (s *Scanner) analyzeHTML(
 					Severity: SeverityInfo,
 					Title: "Password field detected",
 					Evidence: "Password input exists",
-					Remediation: "Review authentication flow.",
+					Remediation: "Review authentication security.",
 				},
 			)
 		},
 	)
 
+	// Password forms using GET.
 	doc.Find("form").Each(
 		func(i int, form *goquery.Selection) {
 			method, exists := form.Attr("method")
 
-			if !exists || strings.EqualFold(method, "get") {
-				hasPassword := form.Find(
-					"input[type=password]",
-				).Length() > 0
+			if !exists {
+				method = "GET"
+			}
 
-				if hasPassword {
+			hasPassword := form.Find(
+				"input[type=password]",
+			).Length() > 0
+
+			if hasPassword &&
+				strings.EqualFold(method, "GET") {
+
+				page.Findings = append(
+					page.Findings,
+					Finding{
+						Category: "Login",
+						Severity: SeverityMedium,
+						Title: "Password form may use GET",
+						Evidence: "Password form uses GET method",
+						Remediation: "Use POST over HTTPS.",
+					},
+				)
+			}
+		},
+	)
+
+	// Serial and license references.
+	pageText := strings.ToLower(doc.Text())
+
+	serialKeywords := []string{
+		"serial",
+		"license",
+		"activation key",
+		"product key",
+	}
+
+	for _, keyword := range serialKeywords {
+		if strings.Contains(pageText, keyword) {
+			page.Findings = append(
+				page.Findings,
+				Finding{
+					Category: "Serial Analyzer",
+					Severity: SeverityInfo,
+					Title: "Serial or License reference detected",
+					Evidence: keyword,
+					Remediation: "Review server-side license validation.",
+				},
+			)
+		}
+	}
+
+	// Administrative route references.
+	adminKeywords := []string{
+		"admin",
+		"dashboard",
+		"manage",
+		"control-panel",
+	}
+
+	doc.Find("a[href]").Each(
+		func(i int, link *goquery.Selection) {
+			href, exists := link.Attr("href")
+
+			if !exists {
+				return
+			}
+
+			for _, keyword := range adminKeywords {
+				if strings.Contains(
+					strings.ToLower(href),
+					keyword,
+				) {
 					page.Findings = append(
 						page.Findings,
 						Finding{
-							Category: "Login",
-							Severity: SeverityMedium,
-							Title: "Review password form method",
-							Evidence: "Password form may use GET",
-							Remediation: "Use POST over HTTPS.",
+							Category: "Permission",
+							Severity: SeverityReview,
+							Title: "Administrative route reference detected",
+							Evidence: href,
+							Remediation: "Verify server-side authorization.",
 						},
 					)
+
+					break
 				}
 			}
 		},
