@@ -11,8 +11,8 @@ import (
 )
 
 type DiffResult struct {
-	NewFindings      []scanner.Finding
-	ResolvedFindings []scanner.Finding
+	NewFindings       []scanner.Finding
+	ResolvedFindings  []scanner.Finding
 	UnchangedFindings []scanner.Finding
 }
 
@@ -23,24 +23,24 @@ func (d *Desktop) buildDiffView() fyne.CanvasObject {
 		return d.panel(
 			d.text("SO SÁNH KẾT QUẢ", "SCAN COMPARISON"),
 			widget.NewLabel(d.text(
-				"Cần ít nhất 2 lần quét để so sánh",
-				"Need at least 2 scans to compare",
+				"Cần ít nhất 2 lần quét để so sánh. Hãy thực hiện thêm các lượt quét.",
+				"Need at least 2 scans to compare. Please perform more scans.",
 			)),
 		)
 	}
 
-	scan1Select := widget.NewSelect([]string{}, nil)
-	scan2Select := widget.NewSelect([]string{}, nil)
-
-	for i, scan := range history {
-		label := fmt.Sprintf("%s - %s (%d findings)", 
+	// Tạo options cho select
+	options := []string{}
+	for _, scan := range history {
+		label := fmt.Sprintf("%s - %s (%d findings)",
 			scan.StartedAt.Format("2006-01-02 15:04"),
 			scan.Target,
 			len(scan.Findings))
-		scan1Select.Options = append(scan1Select.Options, label)
-		scan2Select.Options = append(scan2Select.Options, label)
-		_ = i
+		options = append(options, label)
 	}
+
+	scan1Select := widget.NewSelect(options, nil)
+	scan2Select := widget.NewSelect(options, nil)
 
 	scan1Select.SetSelectedIndex(0)
 	if len(history) > 1 {
@@ -59,6 +59,11 @@ func (d *Desktop) buildDiffView() fyne.CanvasObject {
 			return
 		}
 
+		if idx1 == idx2 {
+			resultLabel.SetText(d.text("Vui lòng chọn 2 lần quét khác nhau", "Please select 2 different scans"))
+			return
+		}
+
 		diff := compareScans(history[idx1], history[idx2])
 
 		var output string
@@ -69,7 +74,15 @@ func (d *Desktop) buildDiffView() fyne.CanvasObject {
 		if len(diff.NewFindings) > 0 {
 			output += "=== NEW FINDINGS ===\n"
 			for _, f := range diff.NewFindings {
-				output += fmt.Sprintf("[%s] %s\n", f.Severity, f.Title)
+				output += fmt.Sprintf("[%s] %s - %s\n", f.Severity, f.Category, f.Title)
+			}
+			output += "\n"
+		}
+
+		if len(diff.ResolvedFindings) > 0 {
+			output += "=== RESOLVED FINDINGS ===\n"
+			for _, f := range diff.ResolvedFindings {
+				output += fmt.Sprintf("[%s] %s - %s\n", f.Severity, f.Category, f.Title)
 			}
 		}
 

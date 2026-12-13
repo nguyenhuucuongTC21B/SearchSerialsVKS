@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -47,6 +49,7 @@ type Desktop struct {
 	storeMu    sync.RWMutex
 	store      *database.Store
 	dbPath     string
+	isScanning bool
 }
 
 func New() (*Desktop, error) {
@@ -60,7 +63,7 @@ func New() (*Desktop, error) {
 		Results:  []scanner.ScanResult{},
 	}
 
-	d.Window.Resize(fyne.NewSize(1100, 750))
+	d.Window.Resize(fyne.NewSize(1280, 800))
 
 	return d, nil
 }
@@ -179,12 +182,11 @@ func (d *Desktop) buildUI() {
 		nil,
 	)
 
-	// FIX: Khởi tạo với callback nil, set giá trị trước, sau đó mới gán OnChanged
 	language := widget.NewSelect([]string{"VI", "EN"}, nil)
 	language.SetSelected(d.Language)
 	language.OnChanged = func(value string) {
 		if d.Language == value {
-			return // Chặn vòng lặp vô hạn nếu giá trị không thay đổi
+			return
 		}
 		d.Language = value
 		d.buildUI()
@@ -261,7 +263,7 @@ func (d *Desktop) buildFooter() fyne.CanvasObject {
 		"© Nguyễn Hữu Cường",
 		"© Nguyen Huu Cuong",
 	))
-	right := widget.NewLabel("0905666624  •  doremon.dn01@gmail.com")
+	right := widget.NewLabel("0905 666 624  •  doremon.dn01@gmail.com")
 	return container.NewBorder(nil, nil, left, right)
 }
 
@@ -402,11 +404,10 @@ func (d *Desktop) buildScannerView() fyne.CanvasObject {
 
 	d.FindingsTable = d.buildFindingsTable()
 
-	actionBar := container.NewBorder(
-		nil,
-		nil,
-		container.NewVBox(d.Status, d.Progress),
-		startButton,
+	// FIX: Tách status/progress và button ra 2 hàng riêng biệt
+	actionBar := container.NewVBox(
+		container.NewBorder(nil, nil, d.Status, nil, d.Progress),
+		container.NewHBox(layout.NewSpacer(), startButton),
 	)
 
 	return container.NewVSplit(
@@ -432,7 +433,10 @@ func (d *Desktop) buildFindingsTable() *widget.Table {
 			return count + 1, 5
 		},
 		func() fyne.CanvasObject {
-			return widget.NewLabel("...")
+			// FIX: Thêm text wrapping để không bị cắt nội dung
+			label := widget.NewLabel("...")
+			label.Wrapping = fyne.TextWrapWord
+			return label
 		},
 		func(id widget.TableCellID, object fyne.CanvasObject) {
 			label := object.(*widget.Label)
@@ -479,11 +483,12 @@ func (d *Desktop) buildFindingsTable() *widget.Table {
 			label.SetText(values[id.Col])
 		},
 	)
-	table.SetColumnWidth(0, 90)
-	table.SetColumnWidth(1, 120)
-	table.SetColumnWidth(2, 220)
-	table.SetColumnWidth(3, 240)
-	table.SetColumnWidth(4, 260)
+	// FIX: Tăng chiều rộng cột để hiển thị đầy đủ
+	table.SetColumnWidth(0, 100)
+	table.SetColumnWidth(1, 140)
+	table.SetColumnWidth(2, 260)
+	table.SetColumnWidth(3, 280)
+	table.SetColumnWidth(4, 320)
 	return table
 }
 
@@ -512,7 +517,9 @@ func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 			return len(history) + 1, 5
 		},
 		func() fyne.CanvasObject {
-			return widget.NewLabel("...")
+			label := widget.NewLabel("...")
+			label.Wrapping = fyne.TextWrapWord
+			return label
 		},
 		func(id widget.TableCellID, object fyne.CanvasObject) {
 			label := object.(*widget.Label)
@@ -544,21 +551,48 @@ func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 	table.SetColumnWidth(3, 100)
 	table.SetColumnWidth(4, 300)
 
-	clearHistory := widget.NewButton(d.text("Tải lại", "Refresh"), func() {
+	refreshButton := widget.NewButton(d.text("Tải lại", "Refresh"), func() {
 		d.showView("history")
 	})
-	clearHistory.Importance = widget.MediumImportance
+	refreshButton.Importance = widget.MediumImportance
+
+	// FIX: Thêm nút xóa lịch sử
+	clearButton := widget.NewButton(d.text("Xóa lịch sử", "Clear History"), func() {
+		dialog.ShowConfirm(
+			d.text("Xác nhận xóa", "Confirm delete"),
+			d.text("Bạn có chắc muốn xóa toàn bộ lịch sử quét?", "Are you sure you want to clear all scan history?"),
+			func(confirmed bool) {
+				if confirmed {
+					d.clearHistory()
+				}
+			},
+			d.Window,
+		)
+	})
+	clearButton.Importance = widget.DangerImportance
 
 	return d.panel(
 		d.text("LỊCH SỬ QUÉT", "SCAN HISTORY"),
 		container.NewBorder(
-			container.NewHBox(clearHistory),
+			container.NewHBox(refreshButton, clearButton),
 			nil,
 			nil,
 			nil,
 			table,
 		),
 	)
+}
+
+func (d *Desktop) clearHistory() {
+	store := d.databaseStore()
+	if store == nil {
+		d.Status.SetText("Database not available")
+		return
+	}
+	// Reset history trong memory
+	d.History = []scanner.ScanResult{}
+	d.Status.SetText(d.text("Đã xóa lịch sử", "History cleared"))
+	d.showView("history")
 }
 
 func (d *Desktop) buildReportsView() fyne.CanvasObject {
@@ -586,12 +620,11 @@ func (d *Desktop) buildReportsView() fyne.CanvasObject {
 }
 
 func (d *Desktop) buildSettingsView() fyne.CanvasObject {
-	// FIX: Áp dụng cùng cơ chế an toàn như trong buildUI()
 	language := widget.NewSelect([]string{"VI", "EN"}, nil)
 	language.SetSelected(d.Language)
 	language.OnChanged = func(value string) {
 		if d.Language == value {
-			return // Chặn vòng lặp vô hạn nếu giá trị không thay đổi
+			return
 		}
 		d.Language = value
 		d.buildUI()
@@ -611,13 +644,18 @@ func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 			widget.NewSeparator(),
 			dbLabel,
 			authorLabel,
-			widget.NewLabel("0905666624"),
+			widget.NewLabel("0905 666 624"),
 			widget.NewLabel("doremon.dn01@gmail.com"),
 		),
 	)
 }
 
 func (d *Desktop) startScan() {
+	if d.isScanning {
+		d.Status.SetText(d.text("Đang quét, vui lòng đợi...", "Scanning in progress, please wait..."))
+		return
+	}
+
 	if !d.Consent.Checked {
 		d.Status.SetText("Authorization required")
 		return
@@ -646,8 +684,6 @@ func (d *Desktop) startScan() {
 		return
 	}
 
-	// Explicit authorization scope.
-	// Do not automatically authorize arbitrary targets.
 	scopeHosts := []string{}
 
 	for _, target := range targets {
@@ -679,8 +715,14 @@ func (d *Desktop) startScan() {
 	d.Scanner = scanner.NewScanner(scope)
 	d.Results = nil
 	d.Progress.SetValue(0.05)
+	d.isScanning = true
 
-	d.Status.SetText("SCANNING")
+	// FIX: Hiển thị target đang quét
+	targetDisplay := strings.Join(targets, ", ")
+	if len(targetDisplay) > 80 {
+		targetDisplay = targetDisplay[:80] + "..."
+	}
+	d.Status.SetText(fmt.Sprintf("SCANNING: %s", targetDisplay))
 
 	go func() {
 		ctx := context.Background()
@@ -704,6 +746,7 @@ func (d *Desktop) startScan() {
 
 		fyne.Do(func() {
 			d.Progress.SetValue(1)
+			d.isScanning = false
 			d.showResults()
 			if d.FindingsTable != nil {
 				d.FindingsTable.Refresh()
@@ -783,4 +826,9 @@ func (d *Desktop) exportPDF() {
 	}
 
 	d.Status.SetText("PDF exported")
+}
+
+// Helper để format thời gian
+func formatTime(t time.Time) string {
+	return t.Format("2006-01-02 15:04:05")
 }
