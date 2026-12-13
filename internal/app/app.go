@@ -217,6 +217,7 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 		{"scanner", d.text("Scanner", "Scanner"), "⌖"},
 		{"history", d.text("Lịch sử", "History"), "◷"},
 		{"reports", d.text("Báo cáo", "Reports"), "▤"},
+		{"diff", d.text("So sánh", "Compare"), "⇄"},
 		{"settings", d.text("Cài đặt", "Settings"), "⚙"},
 	}
 
@@ -277,6 +278,8 @@ func (d *Desktop) showView(view string) {
 		d.Content.Objects = []fyne.CanvasObject{d.buildHistoryView()}
 	case "reports":
 		d.Content.Objects = []fyne.CanvasObject{d.buildReportsView()}
+	case "diff":
+		d.Content.Objects = []fyne.CanvasObject{d.buildDiffView()}
 	case "settings":
 		d.Content.Objects = []fyne.CanvasObject{d.buildSettingsView()}
 	default:
