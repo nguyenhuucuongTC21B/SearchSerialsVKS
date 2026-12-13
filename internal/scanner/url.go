@@ -1,4 +1,3 @@
-
 package scanner
 
 import (
@@ -106,6 +105,8 @@ func (s *Scanner) ScanURL(
 	// Analyze HTML content using a strict size limit.
 	contentType := resp.Header.Get("Content-Type")
 
+	var bodyBytes []byte
+
 	if strings.Contains(
 		strings.ToLower(contentType),
 		"text/html",
@@ -131,6 +132,31 @@ func (s *Scanner) ScanURL(
 				},
 			)
 		}
+	} else {
+		// Đọc body cho các analyzer khác (không phải HTML)
+		bodyBytes, _ = io.ReadAll(io.LimitReader(resp.Body, 5*1024*1024))
+	}
+
+	// === TÍCH HỢP 5 ANALYZER MỚI ===
+	
+	// 1. Additional HTTP Security Headers
+	page.Findings = append(page.Findings, analyzeAdditionalSecurityHeaders(resp)...)
+
+	// 2. Technology Fingerprinting
+	if len(bodyBytes) > 0 {
+		page.Findings = append(page.Findings, analyzeTechnology(resp, bodyBytes)...)
+	}
+
+	// 3. SSL/TLS Analysis
+	page.Findings = append(page.Findings, analyzeSSL(target)...)
+
+	// 4. WAF Detection
+	page.Findings = append(page.Findings, detectWAF(resp)...)
+
+	// 5. OWASP Top 10 Checks
+	isHTTPS := u.Scheme == "https"
+	if len(bodyBytes) > 0 {
+		page.Findings = append(page.Findings, checkOWASP(bodyBytes, isHTTPS)...)
 	}
 
 	result.Pages = append(result.Pages, page)
