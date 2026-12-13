@@ -67,13 +67,8 @@ func New() (*Desktop, error) {
 
 func (d *Desktop) Run() {
 	log.Print("Building application UI")
-	if err := d.buildUI(); err != nil {
-		log.Printf("UI construction failed: %v", err)
-		d.Window.SetContent(widget.NewLabel("Không thể khởi tạo giao diện: " + err.Error()))
-	}
-	if d.Status != nil {
-		d.Status.SetText("Đang khởi tạo database...")
-	}
+	d.buildUI()
+	d.Status.SetText("Đang khởi tạo database...")
 	go d.initializeStore()
 	log.Print("UI built; starting Fyne event loop")
 	d.Window.ShowAndRun()
@@ -128,18 +123,14 @@ func (d *Desktop) initializeStore() {
 	d.storeMu.Unlock()
 	log.Print("Database initialized")
 	fyne.Do(func() {
-		if d.Status != nil {
-			d.Status.SetText("READY")
-			d.showView(d.activeView)
-		}
+		d.Status.SetText("READY")
+		d.showView(d.activeView)
 	})
 }
 
 func (d *Desktop) setStartupError(message string) {
 	fyne.Do(func() {
-		if d.Status != nil {
-			d.Status.SetText(message)
-		}
+		d.Status.SetText(message)
 	})
 }
 
@@ -162,15 +153,7 @@ func (d *Desktop) text(vi, en string) string {
 	return vi
 }
 
-func (d *Desktop) buildUI() (err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("panic while building UI: %v", recovered)
-		}
-	}()
-
-	log.Print("UI: creating controls")
-	d.Status = widget.NewLabel("READY")
+func (d *Desktop) buildUI() {
 	d.URLInput = widget.NewEntry()
 	d.URLInput.SetPlaceHolder("https://example.com")
 
@@ -184,6 +167,7 @@ func (d *Desktop) buildUI() (err error) {
 	d.Output.SetMinRowsVisible(16)
 	d.Output.Disable()
 
+	d.Status = widget.NewLabel("READY")
 	d.Progress = widget.NewProgressBar()
 	d.Progress.SetValue(0)
 
@@ -195,30 +179,25 @@ func (d *Desktop) buildUI() (err error) {
 		nil,
 	)
 
-	language := widget.NewSelect(
-		[]string{"VI", "EN"},
-		func(value string) {
-			d.Language = value
-			d.buildUI()
-		},
-	)
+	// FIX: Khởi tạo với callback nil, set giá trị trước, sau đó mới gán OnChanged
+	language := widget.NewSelect([]string{"VI", "EN"}, nil)
 	language.SetSelected(d.Language)
+	language.OnChanged = func(value string) {
+		if d.Language == value {
+			return // Chặn vòng lặp vô hạn nếu giá trị không thay đổi
+		}
+		d.Language = value
+		d.buildUI()
+	}
 
-	log.Print("UI: building sidebar")
 	sidebar := d.buildSidebar(language)
-	log.Print("UI: building top bar and footer")
 	topbar := d.buildTopBar()
-	footer := d.buildFooter()
 
-	d.Content = container.NewStack()
-	log.Print("UI: building initial dashboard")
-	d.showView("dashboard")
-	body := container.NewBorder(topbar, footer, sidebar, nil, d.Content)
+	d.Content = container.NewStack(d.buildDashboard())
+	body := container.NewBorder(topbar, d.buildFooter(), sidebar, nil, d.Content)
 
-	log.Print("UI: assigning window content")
 	d.Window.SetContent(body)
-	log.Print("UI: complete")
-	return nil
+	d.showView(d.activeView)
 }
 
 func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
@@ -604,14 +583,16 @@ func (d *Desktop) buildReportsView() fyne.CanvasObject {
 }
 
 func (d *Desktop) buildSettingsView() fyne.CanvasObject {
-	language := widget.NewSelect(
-		[]string{"VI", "EN"},
-		func(value string) {
-			d.Language = value
-			d.buildUI()
-		},
-	)
+	// FIX: Áp dụng cùng cơ chế an toàn như trong buildUI()
+	language := widget.NewSelect([]string{"VI", "EN"}, nil)
 	language.SetSelected(d.Language)
+	language.OnChanged = func(value string) {
+		if d.Language == value {
+			return // Chặn vòng lặp vô hạn nếu giá trị không thay đổi
+		}
+		d.Language = value
+		d.buildUI()
+	}
 
 	dbLabel := widget.NewLabel("SQLite: " + d.databasePath())
 	authorLabel := widget.NewLabel(d.text(
