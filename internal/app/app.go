@@ -67,8 +67,13 @@ func New() (*Desktop, error) {
 
 func (d *Desktop) Run() {
 	log.Print("Building application UI")
-	d.buildUI()
-	d.Status.SetText("Đang khởi tạo database...")
+	if err := d.buildUI(); err != nil {
+		log.Printf("UI construction failed: %v", err)
+		d.Window.SetContent(widget.NewLabel("Không thể khởi tạo giao diện: " + err.Error()))
+	}
+	if d.Status != nil {
+		d.Status.SetText("Đang khởi tạo database...")
+	}
 	go d.initializeStore()
 	log.Print("UI built; starting Fyne event loop")
 	d.Window.ShowAndRun()
@@ -123,14 +128,18 @@ func (d *Desktop) initializeStore() {
 	d.storeMu.Unlock()
 	log.Print("Database initialized")
 	fyne.Do(func() {
-		d.Status.SetText("READY")
-		d.showView(d.activeView)
+		if d.Status != nil {
+			d.Status.SetText("READY")
+			d.showView(d.activeView)
+		}
 	})
 }
 
 func (d *Desktop) setStartupError(message string) {
 	fyne.Do(func() {
-		d.Status.SetText(message)
+		if d.Status != nil {
+			d.Status.SetText(message)
+		}
 	})
 }
 
@@ -153,7 +162,15 @@ func (d *Desktop) text(vi, en string) string {
 	return vi
 }
 
-func (d *Desktop) buildUI() {
+func (d *Desktop) buildUI() (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("panic while building UI: %v", recovered)
+		}
+	}()
+
+	log.Print("UI: creating controls")
+	d.Status = widget.NewLabel("READY")
 	d.URLInput = widget.NewEntry()
 	d.URLInput.SetPlaceHolder("https://example.com")
 
@@ -167,7 +184,6 @@ func (d *Desktop) buildUI() {
 	d.Output.SetMinRowsVisible(16)
 	d.Output.Disable()
 
-	d.Status = widget.NewLabel("READY")
 	d.Progress = widget.NewProgressBar()
 	d.Progress.SetValue(0)
 
@@ -188,14 +204,21 @@ func (d *Desktop) buildUI() {
 	)
 	language.SetSelected(d.Language)
 
+	log.Print("UI: building sidebar")
 	sidebar := d.buildSidebar(language)
+	log.Print("UI: building top bar and footer")
 	topbar := d.buildTopBar()
+	footer := d.buildFooter()
 
-	d.Content = container.NewStack(d.buildDashboard())
-	body := container.NewBorder(topbar, d.buildFooter(), sidebar, nil, d.Content)
+	d.Content = container.NewStack()
+	log.Print("UI: building initial dashboard")
+	d.showView("dashboard")
+	body := container.NewBorder(topbar, footer, sidebar, nil, d.Content)
 
+	log.Print("UI: assigning window content")
 	d.Window.SetContent(body)
-	d.showView(d.activeView)
+	log.Print("UI: complete")
+	return nil
 }
 
 func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
