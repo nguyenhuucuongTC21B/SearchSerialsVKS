@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -162,9 +163,7 @@ func (d *Desktop) buildUI() {
 	d.URLInput.SetPlaceHolder("https://example.com")
 
 	d.BatchInput = widget.NewMultiLineEntry()
-	d.BatchInput.SetPlaceHolder(
-		"One URL per line",
-	)
+	d.BatchInput.SetPlaceHolder("One URL per line")
 	d.BatchInput.SetMinRowsVisible(5)
 
 	d.Output = widget.NewMultiLineEntry()
@@ -263,10 +262,7 @@ func (d *Desktop) buildTopBar() fyne.CanvasObject {
 }
 
 func (d *Desktop) buildFooter() fyne.CanvasObject {
-	left := widget.NewLabel(d.text(
-		"© Nguyễn Hữu Cường",
-		"© Nguyen Huu Cuong",
-	))
+	left := widget.NewLabel(d.text("© Nguyễn Hữu Cường", "© Nguyen Huu Cuong"))
 	right := widget.NewLabel("0905 666 624  •  doremon.dn01@gmail.com")
 	return container.NewBorder(nil, nil, left, right)
 }
@@ -401,10 +397,7 @@ func (d *Desktop) buildScannerView() fyne.CanvasObject {
 
 	singlePanel := d.panel(
 		d.text("QUÉT URL ĐƠN", "URL SCAN"),
-		container.NewVBox(
-			d.URLInput,
-			d.Consent,
-		),
+		container.NewVBox(d.URLInput, d.Consent),
 	)
 
 	batchPanel := d.panel(
@@ -420,11 +413,7 @@ func (d *Desktop) buildScannerView() fyne.CanvasObject {
 	)
 
 	return container.NewVSplit(
-		container.NewVScroll(container.NewVBox(
-			singlePanel,
-			batchPanel,
-			actionBar,
-		)),
+		container.NewVScroll(container.NewVBox(singlePanel, batchPanel, actionBar)),
 		d.panel(d.text("KẾT QUẢ PHÁT HIỆN", "FINDINGS"), d.FindingsTable),
 	)
 }
@@ -672,10 +661,7 @@ func (d *Desktop) startScan() {
 		targets = append(targets, value)
 	}
 
-	for _, value := range strings.Split(
-		d.BatchInput.Text,
-		"\n",
-	) {
+	for _, value := range strings.Split(d.BatchInput.Text, "\n") {
 		value = strings.TrimSpace(value)
 		if value != "" {
 			targets = append(targets, value)
@@ -702,10 +688,7 @@ func (d *Desktop) startScan() {
 			continue
 		}
 
-		scopeHosts = append(
-			scopeHosts,
-			parsed.Hostname(),
-		)
+		scopeHosts = append(scopeHosts, parsed.Hostname())
 	}
 
 	if len(scopeHosts) == 0 {
@@ -731,17 +714,10 @@ func (d *Desktop) startScan() {
 	go func() {
 		ctx := context.Background()
 
-		results := d.Scanner.ScanBatch(
-			ctx,
-			targets,
-			2,
-		)
+		results := d.Scanner.ScanBatch(ctx, targets, 2)
 
 		for _, result := range results {
-			d.Results = append(
-				d.Results,
-				result,
-			)
+			d.Results = append(d.Results, result)
 
 			if store := d.databaseStore(); store != nil {
 				_ = store.Save(result)
@@ -763,32 +739,12 @@ func (d *Desktop) showResults() {
 	var output strings.Builder
 
 	for _, result := range d.Results {
-		fmt.Fprintf(
-			&output,
-			"\nTARGET: %s\nSTATUS: %s\n",
-			result.Target,
-			result.Status,
-		)
+		fmt.Fprintf(&output, "\nTARGET: %s\nSTATUS: %s\n", result.Target, result.Status)
 
 		for _, finding := range result.Findings {
-			fmt.Fprintf(
-				&output,
-				"[%s] %s\n",
-				finding.Severity,
-				finding.Title,
-			)
-
-			fmt.Fprintf(
-				&output,
-				"Evidence: %s\n",
-				finding.Evidence,
-			)
-
-			fmt.Fprintf(
-				&output,
-				"Recommendation: %s\n\n",
-				finding.Remediation,
-			)
+			fmt.Fprintf(&output, "[%s] %s\n", finding.Severity, finding.Title)
+			fmt.Fprintf(&output, "Evidence: %s\n", finding.Evidence)
+			fmt.Fprintf(&output, "Recommendation: %s\n\n", finding.Remediation)
 		}
 	}
 
@@ -797,38 +753,26 @@ func (d *Desktop) showResults() {
 }
 
 func (d *Desktop) exportJSON() {
-	if err := reports.ExportJSON(
-		"SearchSerialsVKS.json",
-		d.Results,
-	); err != nil {
+	if err := reports.ExportJSON("SearchSerialsVKS.json", d.Results); err != nil {
 		d.Status.SetText(err.Error())
 		return
 	}
-
 	d.Status.SetText("JSON exported")
 }
 
 func (d *Desktop) exportCSV() {
-	if err := reports.ExportCSV(
-		"SearchSerialsVKS.csv",
-		d.Results,
-	); err != nil {
+	if err := reports.ExportCSV("SearchSerialsVKS.csv", d.Results); err != nil {
 		d.Status.SetText(err.Error())
 		return
 	}
-
 	d.Status.SetText("CSV exported")
 }
 
 func (d *Desktop) exportPDF() {
-	if err := reports.ExportPDF(
-		"SearchSerialsVKS.pdf",
-		d.Results,
-	); err != nil {
+	if err := reports.ExportPDF("SearchSerialsVKS.pdf", d.Results); err != nil {
 		d.Status.SetText(err.Error())
 		return
 	}
-
 	d.Status.SetText("PDF exported")
 }
 
