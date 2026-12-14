@@ -13,11 +13,11 @@ import (
 
 // NetworkScanResult contains network discovery results
 type NetworkScanResult struct {
-	Host     string `json:"host"`
-	Alive    bool   `json:"alive"`
-	RTT      string `json:"rtt"`
-	MAC      string `json:"mac,omitempty"`
-	Vendor   string `json:"vendor,omitempty"`
+	Host   string `json:"host"`
+	Alive  bool   `json:"alive"`
+	RTT    string `json:"rtt"`
+	MAC    string `json:"mac,omitempty"`
+	Vendor string `json:"vendor,omitempty"`
 }
 
 // NetworkScanConfig holds configuration for network discovery
@@ -77,12 +77,11 @@ func discoverHost(ctx context.Context, host string, config NetworkScanConfig) Ne
 func pingICMP(ctx context.Context, host string, timeout time.Duration) NetworkScanResult {
 	result := NetworkScanResult{Host: host}
 
-	// Use system ping command for simplicity
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
 		cmd = exec.CommandContext(ctx, "ping", "-n", "1", "-w", fmt.Sprintf("%d", timeout.Milliseconds()), host)
 	} else {
-		cmd = exec.CommandContext(ctx, "ping", "-c", "1", "-W", fmt.Sprintf("%d", timeout.Seconds()), host)
+		cmd = exec.CommandContext(ctx, "ping", "-c", "1", "-W", fmt.Sprintf("%d", int(timeout.Seconds())), host)
 	}
 
 	output, err := cmd.Output()
@@ -99,7 +98,6 @@ func pingICMP(ctx context.Context, host string, timeout time.Duration) NetworkSc
 func pingTCP(ctx context.Context, host string, timeout time.Duration) NetworkScanResult {
 	result := NetworkScanResult{Host: host}
 
-	// Try common ports
 	ports := []int{80, 443, 22, 21}
 	start := time.Now()
 
@@ -121,9 +119,7 @@ func pingTCP(ctx context.Context, host string, timeout time.Duration) NetworkSca
 func pingARP(ctx context.Context, host string, timeout time.Duration) NetworkScanResult {
 	result := NetworkScanResult{Host: host}
 
-	// ARP ping requires root/admin privileges
-	// This is a simplified implementation
-	cmd := exec.CommandContext(ctx, "arping", "-c", "1", "-W", fmt.Sprintf("%d", timeout.Seconds()), host)
+	cmd := exec.CommandContext(ctx, "arping", "-c", "1", "-W", fmt.Sprintf("%d", int(timeout.Seconds())), host)
 	output, err := cmd.Output()
 	if err != nil {
 		return result
@@ -136,7 +132,6 @@ func pingARP(ctx context.Context, host string, timeout time.Duration) NetworkSca
 }
 
 func extractRTT(pingOutput string) string {
-	// Extract RTT from ping output
 	lines := strings.Split(pingOutput, "\n")
 	for _, line := range lines {
 		if strings.Contains(line, "time=") {
@@ -181,6 +176,14 @@ func ScanSubnet(ctx context.Context, cidr string, workers int, timeout time.Dura
 	return DiscoverHosts(ctx, config)
 }
 
+// NetworkInterfaceInfo contains network interface information
+type NetworkInterfaceInfo struct {
+	Name      string   `json:"name"`
+	MAC       string   `json:"mac"`
+	Addresses []string `json:"addresses"`
+	Flags     string   `json:"flags"`
+}
+
 // GetLocalNetworkInfo returns information about local network interfaces
 func GetLocalNetworkInfo() []NetworkInterfaceInfo {
 	var interfaces []NetworkInterfaceInfo
@@ -208,12 +211,4 @@ func GetLocalNetworkInfo() []NetworkInterfaceInfo {
 	}
 
 	return interfaces
-}
-
-// NetworkInterfaceInfo contains network interface information
-type NetworkInterfaceInfo struct {
-	Name      string   `json:"name"`
-	MAC       string   `json:"mac"`
-	Addresses []string `json:"addresses"`
-	Flags     string   `json:"flags"`
 }
