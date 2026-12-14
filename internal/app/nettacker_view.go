@@ -84,7 +84,7 @@ func (d *Desktop) buildNettackerView() fyne.CanvasObject {
 					timeoutEntry,
 				),
 				container.NewVBox(
-					widget.NewLabel("", ""),
+					widget.NewLabel(""),
 					evasionCheck,
 				),
 			),
