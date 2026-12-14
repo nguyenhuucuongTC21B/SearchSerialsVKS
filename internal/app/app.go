@@ -55,6 +55,7 @@ type Desktop struct {
 	jwtOutput           *widget.Entry
 	passwordOutput      *widget.Entry
 	fileHashOutput      *widget.Entry
+	nettackerOutput     *widget.Entry
 	whoisOutput         *widget.Entry
 	checklistOutput     *widget.Entry
 	currentChecklist    []ChecklistItem
@@ -237,6 +238,7 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 		{"password", d.text("Password Check", "Password Check"), "🔑"},
 		{"filehash", d.text("File Hash", "File Hash"), "📄"},
 		{"whois", d.text("Whois Lookup", "Whois Lookup"), "🔎"},
+		{"nettacker", d.text("Nettacker", "Nettacker"), "⚔️"},
 		{"checklist", d.text("Checklist", "Checklist"), "✅"},
 		{"history", d.text("Lịch sử", "History"), "◷"},
 		{"reports", d.text("Báo cáo", "Reports"), "▤"},
@@ -310,6 +312,8 @@ func (d *Desktop) showView(view string) {
 		d.Content.Objects = []fyne.CanvasObject{d.buildFileHashView()}
 	case "whois":
 		d.Content.Objects = []fyne.CanvasObject{d.buildWhoisView()}
+	case "nettacker":
+        d.Content.Objects = []fyne.CanvasObject{d.buildNettackerView()}
 	case "checklist":
 		d.Content.Objects = []fyne.CanvasObject{d.buildChecklistView()}
 	case "history":
