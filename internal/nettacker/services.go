@@ -5,17 +5,19 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
 // ServiceCheckResult contains results from service-specific checks
 type ServiceCheckResult struct {
-	Host     string          `json:"host"`
-	Port     int             `json:"port"`
-	Service  string          `json:"service"`
-	Checks   []ServiceFinding `json:"checks"`
-	Reachable bool           `json:"reachable"`
+	Host      string           `json:"host"`
+	Port      int              `json:"port"`
+	Service   string           `json:"service"`
+	Checks    []ServiceFinding `json:"checks"`
+	Reachable bool             `json:"reachable"`
 }
 
 // ServiceFinding represents a service-specific finding
@@ -83,7 +85,6 @@ func checkService(ctx context.Context, host string, port int, timeout time.Durat
 		Reachable: true,
 	}
 
-	// Run service-specific checks
 	switch service {
 	case "FTP":
 		result.Checks = checkFTP(ctx, address, timeout)
@@ -154,7 +155,6 @@ func checkFTP(ctx context.Context, address string, timeout time.Duration) []Serv
 		Details:  strings.TrimSpace(banner),
 	})
 
-	// Check for anonymous login
 	if strings.Contains(strings.ToLower(banner), "anonymous") {
 		findings = append(findings, ServiceFinding{
 			Type:     "Security",
@@ -191,7 +191,6 @@ func checkSSH(ctx context.Context, address string, timeout time.Duration) []Serv
 		Details:  strings.TrimSpace(banner),
 	})
 
-	// Check for weak algorithms
 	if strings.Contains(banner, "SSH-1") {
 		findings = append(findings, ServiceFinding{
 			Type:     "Security",
@@ -228,7 +227,6 @@ func checkSMTP(ctx context.Context, address string, timeout time.Duration) []Ser
 		Details:  strings.TrimSpace(banner),
 	})
 
-	// Check for open relay
 	fmt.Fprintf(conn, "EHLO test.com\r\n")
 	conn.SetReadDeadline(time.Now().Add(timeout))
 	n, err = conn.Read(buf)
@@ -302,7 +300,6 @@ func checkHTTPService(ctx context.Context, host string, port int, timeout time.D
 		Details:  fmt.Sprintf("Status: %d, Server: %s", resp.StatusCode, resp.Header.Get("Server")),
 	})
 
-	// Check for missing security headers
 	securityHeaders := []string{
 		"Content-Security-Policy",
 		"X-Frame-Options",
@@ -360,7 +357,6 @@ func checkRedis(ctx context.Context, address string, timeout time.Duration) []Se
 	}
 	defer conn.Close()
 
-	// Try INFO command
 	fmt.Fprintf(conn, "INFO\r\n")
 	conn.SetReadDeadline(time.Now().Add(timeout))
 	buf := make([]byte, 4096)
