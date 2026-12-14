@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -21,6 +20,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/database"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/forensics"
+	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/recon"
 	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/reports"
 	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/scanner"
 	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/security"
@@ -217,6 +218,9 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	}{
 		{"dashboard", d.text("Dashboard", "Dashboard"), "◆"},
 		{"scanner", d.text("Scanner", "Scanner"), "⌖"},
+		{"forensics", d.text("Forensics", "Forensics"), "🔍"},
+		{"recon", d.text("Recon", "Recon"), "📡"},
+		{"crypto", d.text("Crypto", "Crypto"), "🔐"},
 		{"history", d.text("Lịch sử", "History"), "◷"},
 		{"reports", d.text("Báo cáo", "Reports"), "▤"},
 		{"diff", d.text("So sánh", "Compare"), "⇄"},
@@ -276,6 +280,12 @@ func (d *Desktop) showView(view string) {
 	switch view {
 	case "scanner":
 		d.Content.Objects = []fyne.CanvasObject{d.buildScannerView()}
+	case "forensics":
+		d.Content.Objects = []fyne.CanvasObject{d.buildForensicsView()}
+	case "recon":
+		d.Content.Objects = []fyne.CanvasObject{d.buildReconView()}
+	case "crypto":
+		d.Content.Objects = []fyne.CanvasObject{d.buildCryptoView()}
 	case "history":
 		d.Content.Objects = []fyne.CanvasObject{d.buildHistoryView()}
 	case "reports":
@@ -404,7 +414,6 @@ func (d *Desktop) buildScannerView() fyne.CanvasObject {
 
 	d.FindingsTable = d.buildFindingsTable()
 
-	// FIX: Tách status/progress và button ra 2 hàng riêng biệt
 	actionBar := container.NewVBox(
 		container.NewBorder(nil, nil, d.Status, nil, d.Progress),
 		container.NewHBox(layout.NewSpacer(), startButton),
@@ -433,7 +442,6 @@ func (d *Desktop) buildFindingsTable() *widget.Table {
 			return count + 1, 5
 		},
 		func() fyne.CanvasObject {
-			// FIX: Thêm text wrapping để không bị cắt nội dung
 			label := widget.NewLabel("...")
 			label.Wrapping = fyne.TextWrapWord
 			return label
@@ -483,7 +491,6 @@ func (d *Desktop) buildFindingsTable() *widget.Table {
 			label.SetText(values[id.Col])
 		},
 	)
-	// FIX: Tăng chiều rộng cột để hiển thị đầy đủ
 	table.SetColumnWidth(0, 100)
 	table.SetColumnWidth(1, 140)
 	table.SetColumnWidth(2, 260)
@@ -556,7 +563,6 @@ func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 	})
 	refreshButton.Importance = widget.MediumImportance
 
-	// FIX: Thêm nút xóa lịch sử
 	clearButton := widget.NewButton(d.text("Xóa lịch sử", "Clear History"), func() {
 		dialog.ShowConfirm(
 			d.text("Xác nhận xóa", "Confirm delete"),
@@ -589,7 +595,6 @@ func (d *Desktop) clearHistory() {
 		d.Status.SetText("Database not available")
 		return
 	}
-	// Reset history trong memory
 	d.History = []scanner.ScanResult{}
 	d.Status.SetText(d.text("Đã xóa lịch sử", "History cleared"))
 	d.showView("history")
@@ -717,7 +722,6 @@ func (d *Desktop) startScan() {
 	d.Progress.SetValue(0.05)
 	d.isScanning = true
 
-	// FIX: Hiển thị target đang quét
 	targetDisplay := strings.Join(targets, ", ")
 	if len(targetDisplay) > 80 {
 		targetDisplay = targetDisplay[:80] + "..."
@@ -828,7 +832,375 @@ func (d *Desktop) exportPDF() {
 	d.Status.SetText("PDF exported")
 }
 
-// Helper để format thời gian
-func formatTime(t time.Time) string {
-	return t.Format("2006-01-02 15:04:05")
+// ========== FORENSICS VIEW ==========
+
+func (d *Desktop) buildForensicsView() fyne.CanvasObject {
+	consentCheck := widget.NewCheck(
+		d.text(
+			"Xác nhận tôi có quyền kiểm tra forensics trên hệ thống này",
+			"I confirm I have authorization to perform forensics on this system",
+		),
+		nil,
+	)
+
+	discoverBtn := widget.NewButton(d.text("KHÁM PHÁ TRÌNH DUYỆT", "DISCOVER BROWSERS"), func() {
+		if !consentCheck.Checked {
+			d.Status.SetText("Authorization required")
+			return
+		}
+		d.runBrowserDiscovery()
+	})
+	discoverBtn.Importance = widget.HighImportance
+
+	auditBtn := widget.NewButton(d.text("KIỂM TRA BẢO MẬT", "SECURITY AUDIT"), func() {
+		if !consentCheck.Checked {
+			d.Status.SetText("Authorization required")
+			return
+		}
+		d.runSecurityAudit()
+	})
+	auditBtn.Importance = widget.MediumImportance
+
+	exportBtn := widget.NewButton(d.text("XUẤT BÁO CÁO", "EXPORT REPORT"), func() {
+		if !consentCheck.Checked {
+			d.Status.SetText("Authorization required")
+			return
+		}
+		d.exportForensicsReport()
+	})
+	exportBtn.Importance = widget.MediumImportance
+
+	resultsLabel := widget.NewLabel(d.text(
+		"Chưa có dữ liệu. Nhấn 'Khám phá trình duyệt' để bắt đầu.",
+		"No data yet. Click 'Discover Browsers' to start.",
+	))
+	resultsLabel.Wrapping = fyne.TextWrapWord
+
+	return d.panel(
+		d.text("PHÂN TÍCH FORENSICS TRÌNH DUYỆT", "BROWSER FORENSICS ANALYSIS"),
+		container.NewVBox(
+			consentCheck,
+			widget.NewSeparator(),
+			container.NewHBox(discoverBtn, auditBtn, exportBtn),
+			widget.NewSeparator(),
+			resultsLabel,
+		),
+	)
+}
+
+func (d *Desktop) runBrowserDiscovery() {
+	d.Status.SetText(d.text("Đang khám phá trình duyệt...", "Discovering browsers..."))
+
+	profiles := forensics.DiscoverProfiles()
+
+	var output strings.Builder
+	output.WriteString(fmt.Sprintf("=== %s ===\n\n", d.text("TRÌNH DUYỆT ĐƯỢC TÌM THẤY", "DISCOVERED BROWSERS")))
+
+	for _, bp := range profiles {
+		output.WriteString(fmt.Sprintf("🌐 %s\n", bp.Name))
+		output.WriteString(fmt.Sprintf("   Path: %s\n", bp.Path))
+		output.WriteString(fmt.Sprintf("   Profiles: %d\n\n", len(bp.Profiles)))
+
+		for _, p := range bp.Profiles {
+			output.WriteString(fmt.Sprintf("   📁 %s\n", p.Name))
+			output.WriteString(fmt.Sprintf("      Passwords: %d files\n", p.PasswordCount))
+			output.WriteString(fmt.Sprintf("      Cookies: %d files\n", p.CookieCount))
+			output.WriteString(fmt.Sprintf("      History: %d files\n", p.HistoryCount))
+			output.WriteString(fmt.Sprintf("      Extensions: %d\n", p.ExtensionCount))
+			output.WriteString(fmt.Sprintf("      Last Modified: %s\n\n", p.LastModified))
+		}
+	}
+
+	if len(profiles) == 0 {
+		output.WriteString(d.text("Không tìm thấy trình duyệt nào.", "No browsers found."))
+	}
+
+	d.Output.SetText(output.String())
+	d.Status.SetText("FORENSICS DISCOVERY COMPLETED")
+}
+
+func (d *Desktop) runSecurityAudit() {
+	d.Status.SetText(d.text("Đang kiểm tra bảo mật...", "Running security audit..."))
+
+	profiles := forensics.DiscoverProfiles()
+	passwordAudit := forensics.AuditPasswords(profiles)
+	cookieAudit := forensics.AuditCookies(profiles)
+	extensionAudit := forensics.AuditExtensions(profiles)
+
+	var output strings.Builder
+	output.WriteString(fmt.Sprintf("=== %s ===\n\n", d.text("BÁO CÁO KIỂM TRA BẢO MẬT", "SECURITY AUDIT REPORT")))
+
+	output.WriteString(fmt.Sprintf("🔐 %s\n", d.text("KIỂM TRA MẬT KHẨU", "PASSWORD AUDIT")))
+	output.WriteString(fmt.Sprintf("   Total: %d\n", passwordAudit.TotalCount))
+	output.WriteString(fmt.Sprintf("   Strong: %d\n", passwordAudit.StrongCount))
+	output.WriteString(fmt.Sprintf("   Weak: %d\n\n", passwordAudit.WeakCount))
+
+	output.WriteString(fmt.Sprintf("🍪 %s\n", d.text("KIỂM TRA COOKIE", "COOKIE AUDIT")))
+	output.WriteString(fmt.Sprintf("   Total: %d\n", cookieAudit.TotalCount))
+	output.WriteString(fmt.Sprintf("   Secure: %d\n", cookieAudit.SecureCount))
+	output.WriteString(fmt.Sprintf("   HttpOnly: %d\n", cookieAudit.HttpOnlyCount))
+	output.WriteString(fmt.Sprintf("   Expired: %d\n\n", cookieAudit.ExpiredCount))
+
+	output.WriteString(fmt.Sprintf("🧩 %s\n", d.text("KIỂM TRA EXTENSION", "EXTENSION AUDIT")))
+	output.WriteString(fmt.Sprintf("   Total: %d\n", extensionAudit.TotalCount))
+	output.WriteString(fmt.Sprintf("   High Risk: %d\n\n", extensionAudit.HighRiskCount))
+
+	d.Output.SetText(output.String())
+	d.Status.SetText("SECURITY AUDIT COMPLETED")
+}
+
+func (d *Desktop) exportForensicsReport() {
+	d.Status.SetText(d.text("Đang xuất báo cáo...", "Exporting report..."))
+
+	report := forensics.GenerateForensicsReport()
+	outputPath := "forensics_report.json"
+
+	err := forensics.ExportReport(report, outputPath)
+	if err != nil {
+		d.Status.SetText(fmt.Sprintf("Export failed: %v", err))
+		return
+	}
+
+	d.Status.SetText(fmt.Sprintf("Report exported to: %s", outputPath))
+}
+
+// ========== RECON VIEW ==========
+
+func (d *Desktop) buildReconView() fyne.CanvasObject {
+	targetInput := widget.NewEntry()
+	targetInput.SetPlaceHolder(d.text("Nhập IP hoặc domain...", "Enter IP or domain..."))
+
+	toolSelect := widget.NewSelect([]string{
+		d.text("Quét Port TCP", "TCP Port Scan"),
+		d.text("DNS Lookup", "DNS Lookup"),
+		d.text("Subdomain Enumeration", "Subdomain Enum"),
+		d.text("Reverse DNS", "Reverse DNS"),
+		d.text("GeoIP Lookup", "GeoIP Lookup"),
+	}, nil)
+	toolSelect.SetSelectedIndex(0)
+
+	executeBtn := widget.NewButton(d.text("THỰC THI", "EXECUTE"), func() {
+		target := targetInput.Text
+		if target == "" {
+			d.Status.SetText("Target required")
+			return
+		}
+
+		tool := toolSelect.Selected
+		d.executeReconTool(target, tool)
+	})
+	executeBtn.Importance = widget.HighImportance
+
+	resultsLabel := widget.NewLabel(d.text(
+		"Kết quả sẽ hiển thị ở đây...",
+		"Results will appear here...",
+	))
+	resultsLabel.Wrapping = fyne.TextWrapWord
+
+	return d.panel(
+		d.text("CÔNG CỤ RECONNAISSANCE", "RECONNAISSANCE TOOLS"),
+		container.NewVBox(
+			widget.NewLabel(d.text("Mục tiêu:", "Target:")),
+			targetInput,
+			widget.NewLabel(d.text("Công cụ:", "Tool:")),
+			toolSelect,
+			executeBtn,
+			widget.NewSeparator(),
+			resultsLabel,
+		),
+	)
+}
+
+func (d *Desktop) executeReconTool(target, tool string) {
+	d.Status.SetText(fmt.Sprintf("Running %s on %s...", tool, target))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	var output string
+
+	switch tool {
+	case d.text("Quét Port TCP", "TCP Port Scan"):
+		result := recon.ScanCommonPorts(ctx, target)
+		output = d.formatPortScanResult(result)
+
+	case d.text("DNS Lookup", "DNS Lookup"):
+		result := recon.DNSLookup(ctx, target)
+		output = d.formatDNSResult(result)
+
+	case d.text("Subdomain Enumeration", "Subdomain Enum"):
+		subdomains := recon.SubdomainEnum(ctx, target)
+		output = d.formatSubdomainResult(target, subdomains)
+
+	case d.text("Reverse DNS", "Reverse DNS"):
+		hostname := recon.ReverseDNS(target)
+		output = fmt.Sprintf("Reverse DNS for %s: %s", target, hostname)
+
+	case d.text("GeoIP Lookup", "GeoIP Lookup"):
+		result := recon.GeoIPLookup(target)
+		output = fmt.Sprintf("IP: %s\nCountry: %s\nCity: %s\nOrg: %s",
+			result.IP, result.Country, result.City, result.Org)
+	}
+
+	d.Output.SetText(output)
+	d.Status.SetText("RECON COMPLETED")
+}
+
+func (d *Desktop) formatPortScanResult(result recon.PortScanResult) string {
+	var output strings.Builder
+	output.WriteString(fmt.Sprintf("=== Port Scan Results for %s ===\n\n", result.Host))
+	output.WriteString(fmt.Sprintf("Duration: %s\n\n", result.Duration))
+
+	openPorts := 0
+	for _, port := range result.Ports {
+		if port.State == "open" {
+			openPorts++
+			output.WriteString(fmt.Sprintf("✅ Port %d (%s) - OPEN\n", port.Port, port.Service))
+		}
+	}
+
+	output.WriteString(fmt.Sprintf("\nTotal open ports: %d\n", openPorts))
+	return output.String()
+}
+
+func (d *Desktop) formatDNSResult(result recon.DNSResult) string {
+	var output strings.Builder
+	output.WriteString(fmt.Sprintf("=== DNS Lookup for %s ===\n\n", result.Domain))
+
+	if len(result.IPs) > 0 {
+		output.WriteString("A Records:\n")
+		for _, ip := range result.IPs {
+			output.WriteString(fmt.Sprintf("  - %s\n", ip))
+		}
+		output.WriteString("\n")
+	}
+
+	if result.CNAME != "" {
+		output.WriteString(fmt.Sprintf("CNAME: %s\n\n", result.CNAME))
+	}
+
+	if len(result.MX) > 0 {
+		output.WriteString("MX Records:\n")
+		for _, mx := range result.MX {
+			output.WriteString(fmt.Sprintf("  - %s\n", mx))
+		}
+		output.WriteString("\n")
+	}
+
+	if len(result.NS) > 0 {
+		output.WriteString("NS Records:\n")
+		for _, ns := range result.NS {
+			output.WriteString(fmt.Sprintf("  - %s\n", ns))
+		}
+		output.WriteString("\n")
+	}
+
+	if len(result.TXT) > 0 {
+		output.WriteString("TXT Records:\n")
+		for _, txt := range result.TXT {
+			output.WriteString(fmt.Sprintf("  - %s\n", txt))
+		}
+	}
+
+	return output.String()
+}
+
+func (d *Desktop) formatSubdomainResult(domain string, subdomains []string) string {
+	var output strings.Builder
+	output.WriteString(fmt.Sprintf("=== Subdomain Enumeration for %s ===\n\n", domain))
+	output.WriteString(fmt.Sprintf("Discovered %d subdomains:\n\n", len(subdomains)))
+
+	for _, sub := range subdomains {
+		output.WriteString(fmt.Sprintf("  - %s\n", sub))
+	}
+
+	return output.String()
+}
+
+// ========== CRYPTO VIEW ==========
+
+func (d *Desktop) buildCryptoView() fyne.CanvasObject {
+	inputEntry := widget.NewMultiLineEntry()
+	inputEntry.SetPlaceHolder(d.text("Nhập text để mã hóa/giải mã...", "Enter text to encode/decode..."))
+	inputEntry.SetMinRowsVisible(5)
+
+	toolSelect := widget.NewSelect([]string{
+		d.text("Base64 Encode", "Base64 Encode"),
+		d.text("Base64 Decode", "Base64 Decode"),
+		d.text("Hash (MD5, SHA1, SHA256, SHA512)", "Hash All"),
+		d.text("Caesar Cipher (Shift 13)", "ROT13"),
+		d.text("Hex Encode", "Hex Encode"),
+		d.text("Hex Decode", "Hex Decode"),
+	}, nil)
+	toolSelect.SetSelectedIndex(0)
+
+	executeBtn := widget.NewButton(d.text("THỰC THI", "EXECUTE"), func() {
+		input := inputEntry.Text
+		if input == "" {
+			d.Status.SetText("Input required")
+			return
+		}
+
+		tool := toolSelect.Selected
+		d.executeCryptoTool(input, tool)
+	})
+	executeBtn.Importance = widget.HighImportance
+
+	outputEntry := widget.NewMultiLineEntry()
+	outputEntry.SetMinRowsVisible(8)
+	outputEntry.Disable()
+
+	return d.panel(
+		d.text("CÔNG CỤ MÃ HÓA & GIẢI MÃ", "CRYPTO & ENCODING TOOLS"),
+		container.NewVBox(
+			widget.NewLabel(d.text("Input:", "Input:")),
+			inputEntry,
+			widget.NewLabel(d.text("Tool:", "Tool:")),
+			toolSelect,
+			executeBtn,
+			widget.NewLabel(d.text("Output:", "Output:")),
+			outputEntry,
+		),
+	)
+}
+
+func (d *Desktop) executeCryptoTool(input, tool string) {
+	var output string
+
+	switch tool {
+	case d.text("Base64 Encode", "Base64 Encode"):
+		output = recon.Base64Encode(input)
+
+	case d.text("Base64 Decode", "Base64 Decode"):
+		decoded, err := recon.Base64Decode(input)
+		if err != nil {
+			output = "Error: " + err.Error()
+		} else {
+			output = decoded
+		}
+
+	case d.text("Hash (MD5, SHA1, SHA256, SHA512)", "Hash All"):
+		hashResult := recon.HashString(input)
+		output = "MD5:    " + hashResult.MD5 + "\n"
+		output += "SHA1:   " + hashResult.SHA1 + "\n"
+		output += "SHA256: " + hashResult.SHA256 + "\n"
+		output += "SHA512: " + hashResult.SHA512
+
+	case d.text("Caesar Cipher (Shift 13)", "ROT13"):
+		output = recon.ROT13(input)
+
+	case d.text("Hex Encode", "Hex Encode"):
+		output = recon.HexEncode(input)
+
+	case d.text("Hex Decode", "Hex Decode"):
+		decoded, err := recon.HexDecode(input)
+		if err != nil {
+			output = "Error: " + err.Error()
+		} else {
+			output = decoded
+		}
+	}
+
+	d.Output.SetText(output)
+	d.Status.SetText("CRYPTO OPERATION COMPLETED")
 }
