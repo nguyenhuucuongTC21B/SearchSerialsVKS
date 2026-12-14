@@ -47,6 +47,11 @@ type Desktop struct {
 	HistoryTable  *widget.Table
 	History       []scanner.ScanResult
 
+	// Reference widgets for dynamic views
+	reconOutput     *widget.Label
+	cryptoOutput    *widget.Entry
+	forensicsOutput *widget.Label
+
 	activeView string
 	storeMu    sync.RWMutex
 	store      *database.Store
@@ -820,6 +825,9 @@ func (d *Desktop) buildForensicsView() fyne.CanvasObject {
 	))
 	resultsLabel.Wrapping = fyne.TextWrapWord
 
+	// FIX: Lưu reference để cập nhật sau
+	d.forensicsOutput = resultsLabel
+
 	return d.panel(
 		d.text("PHÂN TÍCH FORENSICS TRÌNH DUYỆT", "BROWSER FORENSICS ANALYSIS"),
 		container.NewVBox(
@@ -859,7 +867,9 @@ func (d *Desktop) runBrowserDiscovery() {
 		output.WriteString(d.text("Không tìm thấy trình duyệt nào.", "No browsers found."))
 	}
 
-	d.Output.SetText(output.String())
+	if d.forensicsOutput != nil {
+		d.forensicsOutput.SetText(output.String())
+	}
 	d.Status.SetText("FORENSICS DISCOVERY COMPLETED")
 }
 
@@ -889,7 +899,9 @@ func (d *Desktop) runSecurityAudit() {
 	output.WriteString(fmt.Sprintf("   Total: %d\n", extensionAudit.TotalCount))
 	output.WriteString(fmt.Sprintf("   High Risk: %d\n\n", extensionAudit.HighRiskCount))
 
-	d.Output.SetText(output.String())
+	if d.forensicsOutput != nil {
+		d.forensicsOutput.SetText(output.String())
+	}
 	d.Status.SetText("SECURITY AUDIT COMPLETED")
 }
 
@@ -941,6 +953,9 @@ func (d *Desktop) buildReconView() fyne.CanvasObject {
 	))
 	resultsLabel.Wrapping = fyne.TextWrapWord
 
+	// FIX: Lưu reference để cập nhật sau
+	d.reconOutput = resultsLabel
+
 	return d.panel(
 		d.text("CÔNG CỤ RECONNAISSANCE", "RECONNAISSANCE TOOLS"),
 		container.NewVBox(
@@ -962,6 +977,7 @@ func (d *Desktop) executeReconTool(target, tool string) {
 	defer cancel()
 
 	var output string
+	var execErr error
 
 	switch tool {
 	case d.text("Quét Port TCP", "TCP Port Scan"):
@@ -969,24 +985,47 @@ func (d *Desktop) executeReconTool(target, tool string) {
 		output = d.formatPortScanResult(result)
 
 	case d.text("DNS Lookup", "DNS Lookup"):
-		result := recon.DNSLookup(ctx, target)
-		output = d.formatDNSResult(result)
+		result, err := recon.DNSLookup(ctx, target)
+		if err != nil {
+			execErr = err
+		} else {
+			output = d.formatDNSResult(result)
+		}
 
 	case d.text("Subdomain Enumeration", "Subdomain Enum"):
-		subdomains := recon.SubdomainEnum(ctx, target)
-		output = d.formatSubdomainResult(target, subdomains)
+		subdomains, err := recon.SubdomainEnum(ctx, target)
+		if err != nil {
+			execErr = err
+		} else {
+			output = d.formatSubdomainResult(target, subdomains)
+		}
 
 	case d.text("Reverse DNS", "Reverse DNS"):
-		hostname := recon.ReverseDNS(target)
-		output = fmt.Sprintf("Reverse DNS for %s: %s", target, hostname)
+		hostname, err := recon.ReverseDNS(target)
+		if err != nil {
+			execErr = err
+		} else {
+			output = fmt.Sprintf("Reverse DNS for %s: %s", target, hostname)
+		}
 
 	case d.text("GeoIP Lookup", "GeoIP Lookup"):
 		result := recon.GeoIPLookup(target)
 		output = fmt.Sprintf("IP: %s\nCountry: %s\nCity: %s\nOrg: %s",
 			result.IP, result.Country, result.City, result.Org)
+
+	default:
+		output = "Unknown tool selected"
 	}
 
-	d.Output.SetText(output)
+	// FIX: Hiển thị lỗi nếu có
+	if execErr != nil {
+		output = fmt.Sprintf("❌ Error: %v\n\n%s", execErr, output)
+	}
+
+	// FIX: Cập nhật đúng widget của tab Recon
+	if d.reconOutput != nil {
+		d.reconOutput.SetText(output)
+	}
 	d.Status.SetText("RECON COMPLETED")
 }
 
@@ -1094,6 +1133,9 @@ func (d *Desktop) buildCryptoView() fyne.CanvasObject {
 	outputEntry.SetMinRowsVisible(8)
 	outputEntry.Disable()
 
+	// FIX: Lưu reference để cập nhật sau
+	d.cryptoOutput = outputEntry
+
 	return d.panel(
 		d.text("CÔNG CỤ MÃ HÓA & GIẢI MÃ", "CRYPTO & ENCODING TOOLS"),
 		container.NewVBox(
@@ -1145,6 +1187,9 @@ func (d *Desktop) executeCryptoTool(input, tool string) {
 		}
 	}
 
-	d.Output.SetText(output)
+	// FIX: Cập nhật đúng widget của tab Crypto
+	if d.cryptoOutput != nil {
+		d.cryptoOutput.SetText(output)
+	}
 	d.Status.SetText("CRYPTO OPERATION COMPLETED")
 }
