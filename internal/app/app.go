@@ -47,10 +47,17 @@ type Desktop struct {
 	HistoryTable  *widget.Table
 	History       []scanner.ScanResult
 
-	// Reference widgets for dynamic views
 	reconOutput     *widget.Label
 	cryptoOutput    *widget.Entry
 	forensicsOutput *widget.Label
+
+	httpInspectorOutput *widget.Entry
+	jwtOutput           *widget.Entry
+	passwordOutput      *widget.Entry
+	fileHashOutput      *widget.Entry
+	whoisOutput         *widget.Entry
+	checklistOutput     *widget.Entry
+	currentChecklist    []ChecklistItem
 
 	activeView string
 	storeMu    sync.RWMutex
@@ -70,7 +77,7 @@ func New() (*Desktop, error) {
 		Results:  []scanner.ScanResult{},
 	}
 
-	d.Window.Resize(fyne.NewSize(1280, 800))
+	d.Window.Resize(fyne.NewSize(1400, 850))
 
 	return d, nil
 }
@@ -225,6 +232,12 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 		{"forensics", d.text("Forensics", "Forensics"), "🔍"},
 		{"recon", d.text("Recon", "Recon"), "📡"},
 		{"crypto", d.text("Crypto", "Crypto"), "🔐"},
+		{"httpinspector", d.text("HTTP Inspector", "HTTP Inspector"), "🌐"},
+		{"jwt", d.text("JWT Analyzer", "JWT Analyzer"), "🎫"},
+		{"password", d.text("Password Check", "Password Check"), "🔑"},
+		{"filehash", d.text("File Hash", "File Hash"), "📄"},
+		{"whois", d.text("Whois Lookup", "Whois Lookup"), "🔎"},
+		{"checklist", d.text("Checklist", "Checklist"), "✅"},
 		{"history", d.text("Lịch sử", "History"), "◷"},
 		{"reports", d.text("Báo cáo", "Reports"), "▤"},
 		{"diff", d.text("So sánh", "Compare"), "⇄"},
@@ -287,6 +300,18 @@ func (d *Desktop) showView(view string) {
 		d.Content.Objects = []fyne.CanvasObject{d.buildReconView()}
 	case "crypto":
 		d.Content.Objects = []fyne.CanvasObject{d.buildCryptoView()}
+	case "httpinspector":
+		d.Content.Objects = []fyne.CanvasObject{d.buildHTTPInspectorView()}
+	case "jwt":
+		d.Content.Objects = []fyne.CanvasObject{d.buildJWTView()}
+	case "password":
+		d.Content.Objects = []fyne.CanvasObject{d.buildPasswordView()}
+	case "filehash":
+		d.Content.Objects = []fyne.CanvasObject{d.buildFileHashView()}
+	case "whois":
+		d.Content.Objects = []fyne.CanvasObject{d.buildWhoisView()}
+	case "checklist":
+		d.Content.Objects = []fyne.CanvasObject{d.buildChecklistView()}
 	case "history":
 		d.Content.Objects = []fyne.CanvasObject{d.buildHistoryView()}
 	case "reports":
@@ -825,7 +850,6 @@ func (d *Desktop) buildForensicsView() fyne.CanvasObject {
 	))
 	resultsLabel.Wrapping = fyne.TextWrapWord
 
-	// FIX: Lưu reference để cập nhật sau
 	d.forensicsOutput = resultsLabel
 
 	return d.panel(
@@ -953,7 +977,6 @@ func (d *Desktop) buildReconView() fyne.CanvasObject {
 	))
 	resultsLabel.Wrapping = fyne.TextWrapWord
 
-	// FIX: Lưu reference để cập nhật sau
 	d.reconOutput = resultsLabel
 
 	return d.panel(
@@ -977,7 +1000,6 @@ func (d *Desktop) executeReconTool(target, tool string) {
 	defer cancel()
 
 	var output string
-	var execErr error
 
 	switch tool {
 	case d.text("Quét Port TCP", "TCP Port Scan"):
@@ -985,44 +1007,23 @@ func (d *Desktop) executeReconTool(target, tool string) {
 		output = d.formatPortScanResult(result)
 
 	case d.text("DNS Lookup", "DNS Lookup"):
-		result, err := recon.DNSLookup(ctx, target)
-		if err != nil {
-			execErr = err
-		} else {
-			output = d.formatDNSResult(result)
-		}
+		result := recon.DNSLookup(ctx, target)
+		output = d.formatDNSResult(result)
 
 	case d.text("Subdomain Enumeration", "Subdomain Enum"):
-		subdomains, err := recon.SubdomainEnum(ctx, target)
-		if err != nil {
-			execErr = err
-		} else {
-			output = d.formatSubdomainResult(target, subdomains)
-		}
+		subdomains := recon.SubdomainEnum(ctx, target)
+		output = d.formatSubdomainResult(target, subdomains)
 
 	case d.text("Reverse DNS", "Reverse DNS"):
-		hostname, err := recon.ReverseDNS(target)
-		if err != nil {
-			execErr = err
-		} else {
-			output = fmt.Sprintf("Reverse DNS for %s: %s", target, hostname)
-		}
+		hostname := recon.ReverseDNS(target)
+		output = fmt.Sprintf("Reverse DNS for %s: %s", target, hostname)
 
 	case d.text("GeoIP Lookup", "GeoIP Lookup"):
 		result := recon.GeoIPLookup(target)
 		output = fmt.Sprintf("IP: %s\nCountry: %s\nCity: %s\nOrg: %s",
 			result.IP, result.Country, result.City, result.Org)
-
-	default:
-		output = "Unknown tool selected"
 	}
 
-	// FIX: Hiển thị lỗi nếu có
-	if execErr != nil {
-		output = fmt.Sprintf("❌ Error: %v\n\n%s", execErr, output)
-	}
-
-	// FIX: Cập nhật đúng widget của tab Recon
 	if d.reconOutput != nil {
 		d.reconOutput.SetText(output)
 	}
@@ -1133,7 +1134,6 @@ func (d *Desktop) buildCryptoView() fyne.CanvasObject {
 	outputEntry.SetMinRowsVisible(8)
 	outputEntry.Disable()
 
-	// FIX: Lưu reference để cập nhật sau
 	d.cryptoOutput = outputEntry
 
 	return d.panel(
@@ -1187,7 +1187,6 @@ func (d *Desktop) executeCryptoTool(input, tool string) {
 		}
 	}
 
-	// FIX: Cập nhật đúng widget của tab Crypto
 	if d.cryptoOutput != nil {
 		d.cryptoOutput.SetText(output)
 	}
