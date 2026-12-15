@@ -34,9 +34,11 @@ var (
 	colorBgPrimary     = color.NRGBA{R: 248, G: 249, B: 250, A: 255}
 	colorBgPanel       = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
 	colorBgHover       = color.NRGBA{R: 233, G: 236, B: 239, A: 255}
+	colorBgActive      = color.NRGBA{R: 30, G: 58, B: 95, A: 255}
 	colorTextPrimary   = color.NRGBA{R: 26, G: 26, B: 46, A: 255}
 	colorTextSecondary = color.NRGBA{R: 74, G: 85, B: 104, A: 255}
 	colorTextMuted     = color.NRGBA{R: 113, G: 128, B: 150, A: 255}
+	colorTextOnActive  = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
 	colorAccentPrimary = color.NRGBA{R: 30, G: 58, B: 95, A: 255}
 	colorAccentSuccess = color.NRGBA{R: 45, G: 106, B: 79, A: 255}
 	colorBorder        = color.NRGBA{R: 226, G: 232, B: 240, A: 255}
@@ -62,10 +64,10 @@ type Desktop struct {
 	FindingsTable *widget.Table
 	History       []scanner.ScanResult
 
+	// Output references
 	reconOutput     *widget.Label
 	cryptoOutput    *widget.Entry
 	forensicsOutput *widget.Label
-
 	httpInspectorOutput *widget.Entry
 	jwtOutput           *widget.Entry
 	passwordOutput      *widget.Entry
@@ -74,17 +76,20 @@ type Desktop struct {
 	whoisOutput         *widget.Entry
 	checklistOutput     *widget.Entry
 	currentChecklist    []ChecklistItem
+	sslOutput           *widget.Entry
+	emailHeaderOutput   *widget.Entry
+	ipIntelOutput       *widget.Entry
+	dnsSecurityOutput   *widget.Entry
+	ctMonitorOutput     *widget.Entry
+	robotsOutput        *widget.Entry
+	cookieOutput        *widget.Entry
+	redirectOutput      *widget.Entry
+	metadataOutput      *widget.Entry
+	serviceOutput       *widget.Entry
 
-	sslOutput         *widget.Entry
-	emailHeaderOutput *widget.Entry
-	ipIntelOutput     *widget.Entry
-	dnsSecurityOutput *widget.Entry
-	ctMonitorOutput   *widget.Entry
-	robotsOutput      *widget.Entry
-	cookieOutput      *widget.Entry
-	redirectOutput    *widget.Entry
-	metadataOutput    *widget.Entry
-	serviceOutput     *widget.Entry
+	// Sidebar state
+	navButtons map[string]*widget.Button
+	activeNav  string
 
 	activeView string
 	storeMu    sync.RWMutex
@@ -97,10 +102,11 @@ func New() (*Desktop, error) {
 	a := app.NewWithID("com.searchserialsvks.desktop")
 	a.Settings().SetTheme(theme.LightTheme())
 	d := &Desktop{
-		App:      a,
-		Window:   a.NewWindow("SearchSerialsVKS V2.0 PRO"),
-		Language: "VI",
-		Results:  []scanner.ScanResult{},
+		App:        a,
+		Window:     a.NewWindow("SearchSerialsVKS V2.0 PRO"),
+		Language:   "VI",
+		Results:    []scanner.ScanResult{},
+		navButtons: make(map[string]*widget.Button),
 	}
 	d.Window.Resize(fyne.NewSize(1440, 900))
 	return d, nil
@@ -155,7 +161,7 @@ func (d *Desktop) initializeStore() {
 	log.Print("Database initialized")
 	fyne.Do(func() {
 		d.Status.SetText("Sẵn sàng")
-		d.showView(d.activeView)
+		d.showView("dashboard")
 	})
 }
 
@@ -223,10 +229,9 @@ func (d *Desktop) buildUI() {
 	d.Content = container.NewStack(d.buildDashboard())
 	body := container.NewBorder(topbar, footer, sidebar, nil, d.Content)
 	d.Window.SetContent(body)
-	d.showView(d.activeView)
 }
 
-// ========== SIDEBAR ==========
+// ========== SIDEBAR WITH PROPER ACTIVE STATE ==========
 
 func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	logoText := canvas.NewText("SEARCHSERIALS", colorAccentPrimary)
@@ -244,15 +249,18 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	var items []fyne.CanvasObject
 	items = append(items, header, separator)
 
+	// Group 1
 	items = append(items, d.buildGroupHeader("◈ TỔNG QUAN", "OVERVIEW"))
 	items = append(items, d.buildNavButton("◈", "Dashboard", "dashboard"))
 	items = append(items, d.buildNavButton("▦", "Báo cáo", "reports"))
 
+	// Group 2
 	items = append(items, d.buildGroupHeader("⌖ QUÉT & PHÂN TÍCH", "SCAN & ANALYZE"))
 	items = append(items, d.buildNavButton("⌖", "Web Scanner", "scanner"))
 	items = append(items, d.buildNavButton("⚙", "Nettacker", "nettacker"))
 	items = append(items, d.buildNavButton("◉", "Service Scan", "service"))
 
+	// Group 3
 	items = append(items, d.buildGroupHeader("⚿ BẢO MẬT", "SECURITY"))
 	items = append(items, d.buildNavButton("≡", "HTTP Inspector", "httpinspector"))
 	items = append(items, d.buildNavButton("◈", "JWT Analyzer", "jwt"))
@@ -261,6 +269,7 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	items = append(items, d.buildNavButton("🔒", "SSL Analyzer", "ssl"))
 	items = append(items, d.buildNavButton("⌘", "DNS Security", "dnssecurity"))
 
+	// Group 4
 	items = append(items, d.buildGroupHeader("◎ FORENSICS & RECON", "FORENSICS & RECON"))
 	items = append(items, d.buildNavButton("◎", "Browser Forensics", "forensics"))
 	items = append(items, d.buildNavButton("◎", "Network Recon", "recon"))
@@ -268,6 +277,7 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	items = append(items, d.buildNavButton("▤", "File Hash", "filehash"))
 	items = append(items, d.buildNavButton("⊞", "Metadata Extractor", "metadata"))
 
+	// Group 5
 	items = append(items, d.buildGroupHeader("◌ PHÂN TÍCH CHUYÊN SÂU", "ADVANCED ANALYSIS"))
 	items = append(items, d.buildNavButton("✉", "Email Header", "emailheader"))
 	items = append(items, d.buildNavButton("⊕", "IP Intelligence", "ipintel"))
@@ -276,6 +286,7 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	items = append(items, d.buildNavButton("◐", "Cookie Inspector", "cookie"))
 	items = append(items, d.buildNavButton("↪", "Redirect Tracer", "redirect"))
 
+	// Group 6
 	items = append(items, d.buildGroupHeader("⚙ CÔNG CỤ", "TOOLS & SETTINGS"))
 	items = append(items, d.buildNavButton("⚷", "Crypto Tools", "crypto"))
 	items = append(items, d.buildNavButton("◷", "Lịch sử", "history"))
@@ -300,13 +311,32 @@ func (d *Desktop) buildGroupHeader(vi, en string) fyne.CanvasObject {
 	return container.NewStack(bg, container.NewPadded(label))
 }
 
+// buildNavButton creates a navigation button with proper active state management
 func (d *Desktop) buildNavButton(icon, label, viewKey string) fyne.CanvasObject {
 	button := widget.NewButton("  "+icon+"  "+d.text(label, label), func() {
+		d.setActiveNav(viewKey)
 		d.showView(viewKey)
 	})
 	button.Importance = widget.LowImportance
 	button.Alignment = widget.ButtonAlignLeading
+
+	// Store reference for state management
+	d.navButtons[viewKey] = button
+
 	return button
+}
+
+// setActiveNav updates the visual state of navigation buttons
+func (d *Desktop) setActiveNav(viewKey string) {
+	d.activeNav = viewKey
+	for key, btn := range d.navButtons {
+		if key == viewKey {
+			btn.Importance = widget.HighImportance
+		} else {
+			btn.Importance = widget.LowImportance
+		}
+		btn.Refresh()
+	}
 }
 
 // ========== TOPBAR & FOOTER ==========
@@ -338,7 +368,10 @@ func (d *Desktop) showView(view string) {
 	if d.Content == nil {
 		return
 	}
-	d.activeView = view
+
+	// Update active nav state
+	d.setActiveNav(view)
+
 	switch view {
 	case "dashboard":
 		d.Content.Objects = []fyne.CanvasObject{d.buildDashboard()}
@@ -411,7 +444,6 @@ func (d *Desktop) panel(title string, content fyne.CanvasObject) fyne.CanvasObje
 	titleLabel.TextSize = 13
 
 	titleContainer := container.NewPadded(titleLabel)
-
 	contentContainer := container.NewPadded(content)
 
 	return container.NewStack(
@@ -790,7 +822,6 @@ func (d *Desktop) buildReportsView() fyne.CanvasObject {
 	pdfButton.Importance = widget.MediumImportance
 
 	buttonGrid := container.NewPadded(container.NewGridWithColumns(3, jsonButton, csvButton, pdfButton))
-
 	description := widget.NewLabel(d.text("Xuất kết quả quét hiện tại sang định dạng phù hợp.",
 		"Export current scan results to the required format."))
 
