@@ -215,7 +215,10 @@ func (d *Desktop) buildUI() {
 	d.showView(d.activeView)
 }
 
+// ========== SIDEBAR MỚI: PHÂN NHÓM KHOA HỌC ==========
+
 func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
+	// Header
 	title := canvas.NewText("SEARCHSERIALS", color.NRGBA{R: 79, G: 213, B: 255, A: 255})
 	title.TextSize = 16
 	title.TextStyle = fyne.TextStyle{Bold: true}
@@ -223,50 +226,72 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	subtitle := canvas.NewText("VKS / SECURITY", color.NRGBA{R: 130, G: 150, B: 170, A: 255})
 	subtitle.TextSize = 10
 
-	navItems := []struct {
-		key   string
-		label string
-		icon  string
-	}{
-		{"dashboard", d.text("Dashboard", "Dashboard"), "◆"},
-		{"scanner", d.text("Scanner", "Scanner"), "⌖"},
-		{"forensics", d.text("Forensics", "Forensics"), "🔍"},
-		{"recon", d.text("Recon", "Recon"), "📡"},
-		{"crypto", d.text("Crypto", "Crypto"), "🔐"},
-		{"httpinspector", d.text("HTTP Inspector", "HTTP Inspector"), "🌐"},
-		{"jwt", d.text("JWT Analyzer", "JWT Analyzer"), "🎫"},
-		{"password", d.text("Password Check", "Password Check"), "🔑"},
-		{"filehash", d.text("File Hash", "File Hash"), "📄"},
-		{"whois", d.text("Whois Lookup", "Whois Lookup"), "🔎"},
-		{"nettacker", d.text("Nettacker", "Nettacker"), "⚔️"},
-		{"checklist", d.text("Checklist", "Checklist"), "✅"},
-		{"history", d.text("Lịch sử", "History"), "◷"},
-		{"reports", d.text("Báo cáo", "Reports"), "▤"},
-		{"diff", d.text("So sánh", "Compare"), "⇄"},
-		{"settings", d.text("Cài đặt", "Settings"), "⚙"},
-	}
+	header := container.NewVBox(title, subtitle)
+	separator := canvas.NewRectangle(color.NRGBA{R: 60, G: 70, B: 85, A: 255})
+	separator.SetMinSize(fyne.NewSize(0, 2))
 
-	items := []fyne.CanvasObject{
-		container.NewVBox(title, subtitle),
-		canvas.NewRectangle(color.Transparent),
-	}
+	var items []fyne.CanvasObject
+	items = append(items, header, separator)
 
-	for _, item := range navItems {
-		item := item
-		button := widget.NewButton(item.icon+"  "+item.label, func() {
-			d.showView(item.key)
-		})
-		button.Importance = widget.LowImportance
-		items = append(items, button)
-	}
+	// Nhóm 1: TỔNG QUAN
+	items = append(items, d.buildGroupHeader("📊 TỔNG QUAN", "OVERVIEW"))
+	items = append(items, d.buildNavButton("◆", "Dashboard", "dashboard"))
+	items = append(items, d.buildNavButton("▤", "Báo cáo", "reports"))
 
-	return container.NewVBox(
-		append(items,
-			layout.NewSpacer(),
-			container.NewHBox(widget.NewLabel("LANG"), language),
-		)...,
-	)
+	// Nhóm 2: QUÉT & PHÂN TÍCH
+	items = append(items, d.buildGroupHeader("🔍 QUÉT & PHÂN TÍCH", "SCAN & ANALYZE"))
+	items = append(items, d.buildNavButton("⌖", "Web Scanner", "scanner"))
+	items = append(items, d.buildNavButton("⚔️", "Nettacker", "nettacker"))
+	items = append(items, d.buildNavButton("🔌", "Service Scan", "service"))
+
+	// Nhóm 3: BẢO MẬT & COMPLIANCE
+	items = append(items, d.buildGroupHeader("🛡️ BẢO MẬT", "SECURITY"))
+	items = append(items, d.buildNavButton("🌐", "HTTP Inspector", "httpinspector"))
+	items = append(items, d.buildNavButton("🎫", "JWT Analyzer", "jwt"))
+	items = append(items, d.buildNavButton("🔑", "Password Check", "password"))
+	items = append(items, d.buildNavButton("✅", "Checklist", "checklist"))
+
+	// Nhóm 4: FORENSICS & RECON
+	items = append(items, d.buildGroupHeader("🔬 FORENSICS & RECON", "FORENSICS & RECON"))
+	items = append(items, d.buildNavButton("🔍", "Browser Forensics", "forensics"))
+	items = append(items, d.buildNavButton("📡", "Network Recon", "recon"))
+	items = append(items, d.buildNavButton("🔎", "Whois Lookup", "whois"))
+	items = append(items, d.buildNavButton("📄", "File Hash", "filehash"))
+
+	// Nhóm 5: CÔNG CỤ & CÀI ĐẶT
+	items = append(items, d.buildGroupHeader("⚙️ CÔNG CỤ", "TOOLS & SETTINGS"))
+	items = append(items, d.buildNavButton("🔐", "Crypto Tools", "crypto"))
+	items = append(items, d.buildNavButton("◷", "Lịch sử", "history"))
+	items = append(items, d.buildNavButton("⇄", "So sánh", "diff"))
+	items = append(items, d.buildNavButton("⚙", "Cài đặt", "settings"))
+
+	// Spacer và language selector
+	items = append(items, layout.NewSpacer())
+	items = append(items, separator)
+	items = append(items, container.NewHBox(widget.NewLabel("LANG"), language))
+
+	return container.NewVBox(items...)
 }
+
+// Helper: Tạo header cho nhóm
+func (d *Desktop) buildGroupHeader(vi, en string) fyne.CanvasObject {
+	label := canvas.NewText(d.text(vi, en), color.NRGBA{R: 100, G: 120, B: 140, A: 255})
+	label.TextSize = 11
+	label.TextStyle = fyne.TextStyle{Bold: true}
+	return container.NewPadded(label)
+}
+
+// Helper: Tạo nút navigation
+func (d *Desktop) buildNavButton(icon, label, viewKey string) fyne.CanvasObject {
+	button := widget.NewButton(icon+"  "+d.text(label, label), func() {
+		d.showView(viewKey)
+	})
+	button.Importance = widget.LowImportance
+	button.Alignment = widget.ButtonAlignLeading
+	return button
+}
+
+// ========== TOPBAR & FOOTER ==========
 
 func (d *Desktop) buildTopBar() fyne.CanvasObject {
 	title := widget.NewLabelWithStyle(
@@ -287,6 +312,8 @@ func (d *Desktop) buildFooter() fyne.CanvasObject {
 	return container.NewBorder(nil, nil, left, right)
 }
 
+// ========== VIEW ROUTING ==========
+
 func (d *Desktop) showView(view string) {
 	if d.Content == nil {
 		return
@@ -294,34 +321,38 @@ func (d *Desktop) showView(view string) {
 
 	d.activeView = view
 	switch view {
+	case "dashboard":
+		d.Content.Objects = []fyne.CanvasObject{d.buildDashboard()}
 	case "scanner":
 		d.Content.Objects = []fyne.CanvasObject{d.buildScannerView()}
-	case "forensics":
-		d.Content.Objects = []fyne.CanvasObject{d.buildForensicsView()}
-	case "recon":
-		d.Content.Objects = []fyne.CanvasObject{d.buildReconView()}
-	case "crypto":
-		d.Content.Objects = []fyne.CanvasObject{d.buildCryptoView()}
+	case "nettacker":
+		d.Content.Objects = []fyne.CanvasObject{d.buildNettackerView()}
+	case "service":
+		d.Content.Objects = []fyne.CanvasObject{d.buildServiceView()}
 	case "httpinspector":
 		d.Content.Objects = []fyne.CanvasObject{d.buildHTTPInspectorView()}
 	case "jwt":
 		d.Content.Objects = []fyne.CanvasObject{d.buildJWTView()}
 	case "password":
 		d.Content.Objects = []fyne.CanvasObject{d.buildPasswordView()}
-	case "filehash":
-		d.Content.Objects = []fyne.CanvasObject{d.buildFileHashView()}
-	case "whois":
-		d.Content.Objects = []fyne.CanvasObject{d.buildWhoisView()}
-	case "nettacker":
-        d.Content.Objects = []fyne.CanvasObject{d.buildNettackerView()}
 	case "checklist":
 		d.Content.Objects = []fyne.CanvasObject{d.buildChecklistView()}
+	case "forensics":
+		d.Content.Objects = []fyne.CanvasObject{d.buildForensicsView()}
+	case "recon":
+		d.Content.Objects = []fyne.CanvasObject{d.buildReconView()}
+	case "whois":
+		d.Content.Objects = []fyne.CanvasObject{d.buildWhoisView()}
+	case "filehash":
+		d.Content.Objects = []fyne.CanvasObject{d.buildFileHashView()}
+	case "crypto":
+		d.Content.Objects = []fyne.CanvasObject{d.buildCryptoView()}
 	case "history":
 		d.Content.Objects = []fyne.CanvasObject{d.buildHistoryView()}
-	case "reports":
-		d.Content.Objects = []fyne.CanvasObject{d.buildReportsView()}
 	case "diff":
 		d.Content.Objects = []fyne.CanvasObject{d.buildDiffView()}
+	case "reports":
+		d.Content.Objects = []fyne.CanvasObject{d.buildReportsView()}
 	case "settings":
 		d.Content.Objects = []fyne.CanvasObject{d.buildSettingsView()}
 	default:
@@ -329,6 +360,8 @@ func (d *Desktop) showView(view string) {
 	}
 	d.Content.Refresh()
 }
+
+// ========== DASHBOARD ==========
 
 func (d *Desktop) buildDashboard() fyne.CanvasObject {
 	history := d.loadHistory()
@@ -424,6 +457,8 @@ func (d *Desktop) panel(title string, content fyne.CanvasObject) fyne.CanvasObje
 		)),
 	)
 }
+
+// ========== SCANNER VIEW ==========
 
 func (d *Desktop) buildScannerView() fyne.CanvasObject {
 	startButton := widget.NewButton(d.text("BẮT ĐẦU QUÉT", "START SCAN"), d.startScan)
@@ -536,6 +571,8 @@ func (d *Desktop) loadHistory() []scanner.ScanResult {
 	return history
 }
 
+// ========== HISTORY VIEW ==========
+
 func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 	history := d.loadHistory()
 
@@ -623,6 +660,8 @@ func (d *Desktop) clearHistory() {
 	d.showView("history")
 }
 
+// ========== REPORTS VIEW ==========
+
 func (d *Desktop) buildReportsView() fyne.CanvasObject {
 	jsonButton := widget.NewButton("EXPORT JSON", d.exportJSON)
 	csvButton := widget.NewButton("EXPORT CSV", d.exportCSV)
@@ -646,6 +685,8 @@ func (d *Desktop) buildReportsView() fyne.CanvasObject {
 
 	return container.NewVScroll(reportsPanel)
 }
+
+// ========== SETTINGS VIEW ==========
 
 func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 	language := widget.NewSelect([]string{"VI", "EN"}, nil)
@@ -677,6 +718,8 @@ func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 		),
 	)
 }
+
+// ========== SCAN LOGIC ==========
 
 func (d *Desktop) startScan() {
 	if d.isScanning {
@@ -808,6 +851,63 @@ func (d *Desktop) exportPDF() {
 		return
 	}
 	d.Status.SetText("PDF exported")
+}
+
+// ========== SERVICE VIEW (NEW) ==========
+
+func (d *Desktop) buildServiceView() fyne.CanvasObject {
+	targetEntry := widget.NewEntry()
+	targetEntry.SetPlaceHolder(d.text("Nhập IP hoặc domain...", "Enter IP or domain..."))
+
+	portEntry := widget.NewEntry()
+	portEntry.SetText("21,22,25,80,443,445,3306,3389,5432,6379,8080,27017")
+	portEntry.SetPlaceHolder("Ports (comma-separated)")
+
+	workersEntry := widget.NewEntry()
+	workersEntry.SetText("10")
+
+	timeoutEntry := widget.NewEntry()
+	timeoutEntry.SetText("5")
+
+	executeBtn := widget.NewButton(d.text("QUÉT SERVICE", "SCAN SERVICES"), func() {
+		d.executeServiceScan(targetEntry.Text, portEntry.Text, workersEntry.Text, timeoutEntry.Text)
+	})
+	executeBtn.Importance = widget.HighImportance
+
+	outputEntry := widget.NewMultiLineEntry()
+	outputEntry.SetMinRowsVisible(15)
+	outputEntry.Disable()
+
+	return d.panel(
+		d.text("QUÉT SERVICE CHUYÊN SÂU", "SERVICE-SPECIFIC SCANNER"),
+		container.NewVBox(
+			widget.NewLabel(d.text("Target:", "Target:")),
+			targetEntry,
+			container.NewGridWithColumns(3,
+				container.NewVBox(
+					widget.NewLabel(d.text("Ports:", "Ports:")),
+					portEntry,
+				),
+				container.NewVBox(
+					widget.NewLabel(d.text("Workers:", "Workers:")),
+					workersEntry,
+				),
+				container.NewVBox(
+					widget.NewLabel(d.text("Timeout:", "Timeout:")),
+					timeoutEntry,
+				),
+			),
+			executeBtn,
+			widget.NewSeparator(),
+			widget.NewLabel(d.text("Results:", "Results:")),
+			outputEntry,
+		),
+	)
+}
+
+func (d *Desktop) executeServiceScan(target, ports, workers, timeout string) {
+	// Implementation would call nettacker.ScanServices
+	d.Status.SetText("Service scan not yet implemented")
 }
 
 // ========== FORENSICS VIEW ==========
