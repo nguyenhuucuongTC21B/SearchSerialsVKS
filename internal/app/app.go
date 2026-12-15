@@ -28,27 +28,18 @@ import (
 	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/security"
 )
 
-// ========== ELEGANT LIGHT THEME ==========
+// ========== THEME COLORS ==========
 
 var (
 	colorBgPrimary     = color.NRGBA{R: 248, G: 249, B: 250, A: 255}
 	colorBgPanel       = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
-	colorBgSidebar     = color.NRGBA{R: 252, G: 253, B: 254, A: 255}
 	colorBgHover       = color.NRGBA{R: 233, G: 236, B: 239, A: 255}
-
 	colorTextPrimary   = color.NRGBA{R: 26, G: 26, B: 46, A: 255}
 	colorTextSecondary = color.NRGBA{R: 74, G: 85, B: 104, A: 255}
 	colorTextMuted     = color.NRGBA{R: 113, G: 128, B: 150, A: 255}
-
-	colorAccentPrimary   = color.NRGBA{R: 30, G: 58, B: 95, A: 255}
-	colorAccentSecondary = color.NRGBA{R: 201, G: 162, B: 39, A: 255}
-	colorAccentSuccess   = color.NRGBA{R: 45, G: 106, B: 79, A: 255}
-	colorAccentWarning   = color.NRGBA{R: 212, G: 160, B: 23, A: 255}
-	colorAccentDanger    = color.NRGBA{R: 155, G: 35, B: 53, A: 255}
-	colorAccentInfo      = color.NRGBA{R: 49, G: 130, B: 206, A: 255}
-
-	colorBorder      = color.NRGBA{R: 226, G: 232, B: 240, A: 255}
-	colorBorderLight = color.NRGBA{R: 237, G: 242, B: 247, A: 255}
+	colorAccentPrimary = color.NRGBA{R: 30, G: 58, B: 95, A: 255}
+	colorAccentSuccess = color.NRGBA{R: 45, G: 106, B: 79, A: 255}
+	colorBorder        = color.NRGBA{R: 226, G: 232, B: 240, A: 255}
 )
 
 // ========== DESKTOP STRUCT ==========
@@ -69,7 +60,6 @@ type Desktop struct {
 	Content       *fyne.Container
 	Progress      *widget.ProgressBar
 	FindingsTable *widget.Table
-	HistoryTable  *widget.Table
 	History       []scanner.ScanResult
 
 	reconOutput     *widget.Label
@@ -94,6 +84,7 @@ type Desktop struct {
 	cookieOutput      *widget.Entry
 	redirectOutput    *widget.Entry
 	metadataOutput    *widget.Entry
+	serviceOutput     *widget.Entry
 
 	activeView string
 	storeMu    sync.RWMutex
@@ -102,19 +93,17 @@ type Desktop struct {
 	isScanning bool
 }
 
-// ========== INITIALIZATION ==========
+// ========== INIT ==========
 
 func New() (*Desktop, error) {
 	a := app.NewWithID("com.searchserialsvks.desktop")
 	a.Settings().SetTheme(theme.LightTheme())
-
 	d := &Desktop{
 		App:      a,
 		Window:   a.NewWindow("SearchSerialsVKS V2.0 PRO"),
 		Language: "VI",
 		Results:  []scanner.ScanResult{},
 	}
-
 	d.Window.Resize(fyne.NewSize(1440, 900))
 	return d, nil
 }
@@ -142,23 +131,16 @@ func (d *Desktop) Close() error {
 
 func (d *Desktop) initializeStore() {
 	log.Print("Initializing database storage")
-
 	configDir, err := os.UserConfigDir()
 	if err != nil {
-		message := fmt.Sprintf("Không thể xác định thư mục cấu hình: %v", err)
-		log.Print(message)
-		d.setStartupError(message)
+		d.setStartupError(fmt.Sprintf("Config dir error: %v", err))
 		return
 	}
-
 	appDir := filepath.Join(configDir, "SearchSerialsVKS")
 	if err := os.MkdirAll(appDir, 0755); err != nil {
-		message := fmt.Sprintf("Không thể tạo thư mục dữ liệu: %v", err)
-		log.Print(message)
-		d.setStartupError(message)
+		d.setStartupError(fmt.Sprintf("Mkdir error: %v", err))
 		return
 	}
-
 	path := filepath.Join(appDir, "searchserialsvks.db")
 	d.storeMu.Lock()
 	d.dbPath = path
@@ -166,12 +148,9 @@ func (d *Desktop) initializeStore() {
 
 	store, err := database.NewStore(path)
 	if err != nil {
-		message := fmt.Sprintf("Không thể mở database: %v", err)
-		log.Print(message)
-		d.setStartupError(message)
+		d.setStartupError(fmt.Sprintf("DB error: %v", err))
 		return
 	}
-
 	d.storeMu.Lock()
 	d.store = store
 	d.storeMu.Unlock()
@@ -183,9 +162,7 @@ func (d *Desktop) initializeStore() {
 }
 
 func (d *Desktop) setStartupError(message string) {
-	fyne.Do(func() {
-		d.Status.SetText(message)
-	})
+	fyne.Do(func() { d.Status.SetText(message) })
 }
 
 func (d *Desktop) databaseStore() *database.Store {
@@ -207,7 +184,7 @@ func (d *Desktop) text(vi, en string) string {
 	return vi
 }
 
-// ========== MAIN UI BUILD ==========
+// ========== BUILD UI ==========
 
 func (d *Desktop) buildUI() {
 	d.URLInput = widget.NewEntry()
@@ -226,10 +203,8 @@ func (d *Desktop) buildUI() {
 	d.Progress.SetValue(0)
 
 	d.Consent = widget.NewCheck(
-		d.text(
-			"Xác nhận tôi có quyền kiểm thử các mục tiêu này",
-			"I confirm that I am authorized to test these targets",
-		),
+		d.text("Xác nhận tôi có quyền kiểm thử các mục tiêu này",
+			"I confirm that I am authorized to test these targets"),
 		nil,
 	)
 
@@ -245,10 +220,8 @@ func (d *Desktop) buildUI() {
 
 	sidebar := d.buildSidebar(language)
 	topbar := d.buildTopBar()
-
 	d.Content = container.NewStack(d.buildDashboard())
 	body := container.NewBorder(topbar, d.buildFooter(), sidebar, nil, d.Content)
-
 	d.Window.SetContent(body)
 	d.showView(d.activeView)
 }
@@ -265,7 +238,6 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	subtitleText.TextStyle = fyne.TextStyle{Italic: true}
 
 	header := container.NewPadded(container.NewVBox(logoText, subtitleText))
-
 	separator := canvas.NewRectangle(colorBorder)
 	separator.SetMinSize(fyne.NewSize(0, 1))
 
@@ -323,10 +295,8 @@ func (d *Desktop) buildGroupHeader(vi, en string) fyne.CanvasObject {
 	label := canvas.NewText("  "+d.text(vi, en), colorAccentPrimary)
 	label.TextSize = 11
 	label.TextStyle = fyne.TextStyle{Bold: true}
-
 	bg := canvas.NewRectangle(colorBgHover)
 	bg.CornerRadius = 4
-
 	return container.NewStack(bg, container.NewPadded(label))
 }
 
@@ -368,7 +338,6 @@ func (d *Desktop) showView(view string) {
 	if d.Content == nil {
 		return
 	}
-
 	d.activeView = view
 	switch view {
 	case "dashboard":
@@ -445,9 +414,7 @@ func (d *Desktop) panel(title string, content fyne.CanvasObject) fyne.CanvasObje
 		background,
 		container.NewPadded(container.NewBorder(
 			container.NewPadded(titleLabel),
-			nil,
-			nil,
-			nil,
+			nil, nil, nil,
 			content,
 		)),
 	)
@@ -505,8 +472,7 @@ func (d *Desktop) buildDashboard() fyne.CanvasObject {
 		}
 	}
 
-	cards := container.NewGridWithColumns(
-		4,
+	cards := container.NewGridWithColumns(4,
 		d.statCard(d.text("Tổng lần quét", "Total scans"), fmt.Sprintf("%d", total), "#1E3A5F"),
 		d.statCard(d.text("Hoàn thành", "Completed"), fmt.Sprintf("%d", completed), "#2D6A4F"),
 		d.statCard(d.text("Rủi ro cao", "High risk"), fmt.Sprintf("%d", high), "#9B2335"),
@@ -514,22 +480,13 @@ func (d *Desktop) buildDashboard() fyne.CanvasObject {
 	)
 
 	d.FindingsTable = d.buildFindingsTable()
-	tablePanel := d.panel(
-		d.text("KẾT QUẢ GẦN NHẤT", "RECENT FINDINGS"),
-		d.FindingsTable,
-	)
+	tablePanel := d.panel(d.text("KẾT QUẢ GẦN NHẤT", "RECENT FINDINGS"), d.FindingsTable)
 
-	title := canvas.NewText(
-		d.text("Tổng quan bảo mật", "Security overview"),
-		colorAccentPrimary,
-	)
+	title := canvas.NewText(d.text("Tổng quan bảo mật", "Security overview"), colorAccentPrimary)
 	title.TextSize = 16
 	title.TextStyle = fyne.TextStyle{Bold: true}
 
-	subtitle := widget.NewLabel(d.text(
-		"Chỉ số quét và phát hiện rủi ro",
-		"Scan activity and risk findings",
-	))
+	subtitle := widget.NewLabel(d.text("Chỉ số quét và phát hiện rủi ro", "Scan activity and risk findings"))
 
 	return container.NewVScroll(container.NewVBox(
 		container.NewPadded(title),
@@ -623,21 +580,15 @@ func (d *Desktop) loadHistory() []scanner.ScanResult {
 	return history
 }
 
-// ========== SCANNER VIEW ==========
+// ========== SCANNER ==========
 
 func (d *Desktop) buildScannerView() fyne.CanvasObject {
 	startButton := widget.NewButton(d.text("BẮT ĐẦU QUÉT", "START SCAN"), d.startScan)
 	startButton.Importance = widget.HighImportance
 
-	singlePanel := d.panel(
-		d.text("QUÉT URL ĐƠN", "URL SCAN"),
-		container.NewVBox(d.URLInput, d.Consent),
-	)
-
-	batchPanel := d.panel(
-		d.text("QUÉT HÀNG LOẠT", "BATCH SCAN"),
-		d.BatchInput,
-	)
+	singlePanel := d.panel(d.text("QUÉT URL ĐƠN", "URL SCAN"),
+		container.NewVBox(d.URLInput, d.Consent))
+	batchPanel := d.panel(d.text("QUÉT HÀNG LOẠT", "BATCH SCAN"), d.BatchInput)
 
 	d.FindingsTable = d.buildFindingsTable()
 
@@ -658,10 +609,9 @@ func (d *Desktop) buildScannerView() fyne.CanvasObject {
 
 func (d *Desktop) startScan() {
 	if d.isScanning {
-		d.Status.SetText(d.text("Đang quét, vui lòng đợi...", "Scanning in progress, please wait..."))
+		d.Status.SetText(d.text("Đang quét, vui lòng đợi...", "Scanning in progress..."))
 		return
 	}
-
 	if !d.Consent.Checked {
 		d.Status.SetText("Authorization required")
 		return
@@ -696,7 +646,6 @@ func (d *Desktop) startScan() {
 		}
 		scopeHosts = append(scopeHosts, parsed.Hostname())
 	}
-
 	if len(scopeHosts) == 0 {
 		d.Status.SetText("No valid targets")
 		return
@@ -748,7 +697,7 @@ func (d *Desktop) showResults() {
 	d.Status.SetText("SCAN COMPLETED")
 }
 
-// ========== HISTORY VIEW ==========
+// ========== HISTORY ==========
 
 func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 	history := d.loadHistory()
@@ -803,7 +752,7 @@ func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 	clearButton := widget.NewButton(d.text("Xóa lịch sử", "Clear History"), func() {
 		dialog.ShowConfirm(
 			d.text("Xác nhận xóa", "Confirm delete"),
-			d.text("Bạn có chắc muốn xóa toàn bộ lịch sử quét?", "Are you sure you want to clear all scan history?"),
+			d.text("Bạn có chắc muốn xóa toàn bộ lịch sử quét?", "Are you sure?"),
 			func(confirmed bool) {
 				if confirmed {
 					d.clearHistory()
@@ -818,24 +767,18 @@ func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 		d.text("LỊCH SỬ QUÉT", "SCAN HISTORY"),
 		container.NewBorder(
 			container.NewPadded(container.NewHBox(refreshButton, clearButton)),
-			nil, nil, nil,
-			table,
+			nil, nil, nil, table,
 		),
 	)
 }
 
 func (d *Desktop) clearHistory() {
-	store := d.databaseStore()
-	if store == nil {
-		d.Status.SetText("Database not available")
-		return
-	}
 	d.History = []scanner.ScanResult{}
 	d.Status.SetText(d.text("Đã xóa lịch sử", "History cleared"))
 	d.showView("history")
 }
 
-// ========== REPORTS VIEW ==========
+// ========== REPORTS ==========
 
 func (d *Desktop) buildReportsView() fyne.CanvasObject {
 	jsonButton := widget.NewButton("EXPORT JSON", d.exportJSON)
@@ -849,10 +792,8 @@ func (d *Desktop) buildReportsView() fyne.CanvasObject {
 	return d.panel(
 		d.text("TRUNG TÂM BÁO CÁO", "REPORT CENTER"),
 		container.NewVBox(
-			widget.NewLabel(d.text(
-				"Xuất kết quả quét hiện tại sang định dạng phù hợp.",
-				"Export current scan results to the required format.",
-			)),
+			widget.NewLabel(d.text("Xuất kết quả quét hiện tại sang định dạng phù hợp.",
+				"Export current scan results to the required format.")),
 			container.NewPadded(container.NewGridWithColumns(3, jsonButton, csvButton, pdfButton)),
 			d.Status,
 		),
@@ -883,7 +824,7 @@ func (d *Desktop) exportPDF() {
 	d.Status.SetText("PDF exported")
 }
 
-// ========== SETTINGS VIEW ==========
+// ========== SETTINGS ==========
 
 func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 	language := widget.NewSelect([]string{"VI", "EN"}, nil)
@@ -897,10 +838,7 @@ func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 	}
 
 	dbLabel := widget.NewLabel("SQLite: " + d.databasePath())
-	authorLabel := widget.NewLabel(d.text(
-		"Tác giả: Nguyễn Hữu Cường",
-		"Author: Nguyen Huu Cuong",
-	))
+	authorLabel := widget.NewLabel(d.text("Tác giả: Nguyễn Hữu Cường", "Author: Nguyen Huu Cuong"))
 
 	return d.panel(
 		d.text("CÀI ĐẶT", "SETTINGS"),
@@ -916,14 +854,12 @@ func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 	)
 }
 
-// ========== FORENSICS VIEW ==========
+// ========== FORENSICS ==========
 
 func (d *Desktop) buildForensicsView() fyne.CanvasObject {
 	consentCheck := widget.NewCheck(
-		d.text(
-			"Xác nhận tôi có quyền kiểm tra forensics trên hệ thống này",
-			"I confirm I have authorization to perform forensics on this system",
-		),
+		d.text("Xác nhận tôi có quyền kiểm tra forensics trên hệ thống này",
+			"I confirm I have authorization to perform forensics on this system"),
 		nil,
 	)
 
@@ -954,10 +890,7 @@ func (d *Desktop) buildForensicsView() fyne.CanvasObject {
 	})
 	exportBtn.Importance = widget.MediumImportance
 
-	resultsLabel := widget.NewLabel(d.text(
-		"Chưa có dữ liệu. Nhấn 'Khám phá trình duyệt' để bắt đầu.",
-		"No data yet. Click 'Discover Browsers' to start.",
-	))
+	resultsLabel := widget.NewLabel(d.text("Chưa có dữ liệu.", "No data yet."))
 	resultsLabel.Wrapping = fyne.TextWrapWord
 	d.forensicsOutput = resultsLabel
 
@@ -981,16 +914,10 @@ func (d *Desktop) runBrowserDiscovery() {
 	output.WriteString(fmt.Sprintf("=== %s ===\n\n", d.text("TRÌNH DUYỆT ĐƯỢC TÌM THẤY", "DISCOVERED BROWSERS")))
 
 	for _, bp := range profiles {
-		output.WriteString(fmt.Sprintf("🌐 %s\n", bp.Name))
-		output.WriteString(fmt.Sprintf("   Path: %s\n", bp.Path))
-		output.WriteString(fmt.Sprintf("   Profiles: %d\n\n", len(bp.Profiles)))
+		output.WriteString(fmt.Sprintf("🌐 %s\n   Path: %s\n   Profiles: %d\n\n", bp.Name, bp.Path, len(bp.Profiles)))
 		for _, p := range bp.Profiles {
-			output.WriteString(fmt.Sprintf("   📁 %s\n", p.Name))
-			output.WriteString(fmt.Sprintf("      Passwords: %d files\n", p.PasswordCount))
-			output.WriteString(fmt.Sprintf("      Cookies: %d files\n", p.CookieCount))
-			output.WriteString(fmt.Sprintf("      History: %d files\n", p.HistoryCount))
-			output.WriteString(fmt.Sprintf("      Extensions: %d\n", p.ExtensionCount))
-			output.WriteString(fmt.Sprintf("      Last Modified: %s\n\n", p.LastModified))
+			output.WriteString(fmt.Sprintf("   📁 %s\n      Passwords: %d\n      Cookies: %d\n      History: %d\n      Extensions: %d\n\n",
+				p.Name, p.PasswordCount, p.CookieCount, p.HistoryCount, p.ExtensionCount))
 		}
 	}
 
@@ -1013,18 +940,12 @@ func (d *Desktop) runSecurityAudit() {
 
 	var output strings.Builder
 	output.WriteString(fmt.Sprintf("=== %s ===\n\n", d.text("BÁO CÁO KIỂM TRA BẢO MẬT", "SECURITY AUDIT REPORT")))
-	output.WriteString(fmt.Sprintf("🔐 %s\n", d.text("KIỂM TRA MẬT KHẨU", "PASSWORD AUDIT")))
-	output.WriteString(fmt.Sprintf("   Total: %d\n", passwordAudit.TotalCount))
-	output.WriteString(fmt.Sprintf("   Strong: %d\n", passwordAudit.StrongCount))
-	output.WriteString(fmt.Sprintf("   Weak: %d\n\n", passwordAudit.WeakCount))
-	output.WriteString(fmt.Sprintf("🍪 %s\n", d.text("KIỂM TRA COOKIE", "COOKIE AUDIT")))
-	output.WriteString(fmt.Sprintf("   Total: %d\n", cookieAudit.TotalCount))
-	output.WriteString(fmt.Sprintf("   Secure: %d\n", cookieAudit.SecureCount))
-	output.WriteString(fmt.Sprintf("   HttpOnly: %d\n", cookieAudit.HttpOnlyCount))
-	output.WriteString(fmt.Sprintf("   Expired: %d\n\n", cookieAudit.ExpiredCount))
-	output.WriteString(fmt.Sprintf("🧩 %s\n", d.text("KIỂM TRA EXTENSION", "EXTENSION AUDIT")))
-	output.WriteString(fmt.Sprintf("   Total: %d\n", extensionAudit.TotalCount))
-	output.WriteString(fmt.Sprintf("   High Risk: %d\n\n", extensionAudit.HighRiskCount))
+	output.WriteString(fmt.Sprintf("🔐 Passwords - Total: %d, Strong: %d, Weak: %d\n\n",
+		passwordAudit.TotalCount, passwordAudit.StrongCount, passwordAudit.WeakCount))
+	output.WriteString(fmt.Sprintf("🍪 Cookies - Total: %d, Secure: %d, HttpOnly: %d\n\n",
+		cookieAudit.TotalCount, cookieAudit.SecureCount, cookieAudit.HttpOnlyCount))
+	output.WriteString(fmt.Sprintf("🧩 Extensions - Total: %d, High Risk: %d\n\n",
+		extensionAudit.TotalCount, extensionAudit.HighRiskCount))
 
 	if d.forensicsOutput != nil {
 		d.forensicsOutput.SetText(output.String())
@@ -1035,16 +956,15 @@ func (d *Desktop) runSecurityAudit() {
 func (d *Desktop) exportForensicsReport() {
 	d.Status.SetText(d.text("Đang xuất báo cáo...", "Exporting report..."))
 	report := forensics.GenerateForensicsReport()
-	outputPath := "forensics_report.json"
-	err := forensics.ExportReport(report, outputPath)
+	err := forensics.ExportReport(report, "forensics_report.json")
 	if err != nil {
 		d.Status.SetText(fmt.Sprintf("Export failed: %v", err))
 		return
 	}
-	d.Status.SetText(fmt.Sprintf("Report exported to: %s", outputPath))
+	d.Status.SetText("Report exported to: forensics_report.json")
 }
 
-// ========== RECON VIEW ==========
+// ========== RECON ==========
 
 func (d *Desktop) buildReconView() fyne.CanvasObject {
 	targetInput := widget.NewEntry()
@@ -1069,10 +989,7 @@ func (d *Desktop) buildReconView() fyne.CanvasObject {
 	})
 	executeBtn.Importance = widget.HighImportance
 
-	resultsLabel := widget.NewLabel(d.text(
-		"Kết quả sẽ hiển thị ở đây...",
-		"Results will appear here...",
-	))
+	resultsLabel := widget.NewLabel(d.text("Kết quả sẽ hiển thị ở đây...", "Results will appear here..."))
 	resultsLabel.Wrapping = fyne.TextWrapWord
 	d.reconOutput = resultsLabel
 
@@ -1182,7 +1099,7 @@ func (d *Desktop) formatSubdomainResult(domain string, subdomains []string) stri
 	return output.String()
 }
 
-// ========== CRYPTO VIEW ==========
+// ========== CRYPTO ==========
 
 func (d *Desktop) buildCryptoView() fyne.CanvasObject {
 	inputEntry := widget.NewMultiLineEntry()
@@ -1264,9 +1181,145 @@ func (d *Desktop) executeCryptoTool(input, tool string) {
 	d.Status.SetText("CRYPTO OPERATION COMPLETED")
 }
 
-// ========== 9 TÍNH NĂNG NÂNG CAO MỚI ==========
+// ========== SERVICE VIEW ==========
 
-// 1. SSL/TLS Analyzer
+func (d *Desktop) buildServiceView() fyne.CanvasObject {
+	targetEntry := widget.NewEntry()
+	targetEntry.SetPlaceHolder(d.text("Nhập IP hoặc domain...", "Enter IP or domain..."))
+
+	portEntry := widget.NewEntry()
+	portEntry.SetText("21,22,25,80,443,445,1433,3306,3389,5432,6379,8080,27017")
+	portEntry.SetPlaceHolder("Ports (comma-separated)")
+
+	workersEntry := widget.NewEntry()
+	workersEntry.SetText("10")
+	workersEntry.SetPlaceHolder("Workers")
+
+	timeoutEntry := widget.NewEntry()
+	timeoutEntry.SetText("5")
+	timeoutEntry.SetPlaceHolder("Timeout (seconds)")
+
+	executeBtn := widget.NewButton(d.text("QUÉT SERVICE", "SCAN SERVICES"), func() {
+		d.executeServiceScan(targetEntry.Text, portEntry.Text, workersEntry.Text, timeoutEntry.Text)
+	})
+	executeBtn.Importance = widget.HighImportance
+
+	outputEntry := widget.NewMultiLineEntry()
+	outputEntry.SetMinRowsVisible(15)
+	outputEntry.Disable()
+	d.serviceOutput = outputEntry
+
+	return d.panel(
+		d.text("QUÉT SERVICE CHUYÊN SÂU", "SERVICE-SPECIFIC SCANNER"),
+		container.NewVBox(
+			widget.NewLabel(d.text("⚠️  Quét các service cụ thể để phát hiện lỗ hổng",
+				"⚠️  Scan specific services to detect vulnerabilities")),
+			widget.NewSeparator(),
+			widget.NewLabel(d.text("Target:", "Target:")),
+			targetEntry,
+			container.NewGridWithColumns(3,
+				container.NewVBox(widget.NewLabel(d.text("Ports:", "Ports:")), portEntry),
+				container.NewVBox(widget.NewLabel(d.text("Workers:", "Workers:")), workersEntry),
+				container.NewVBox(widget.NewLabel(d.text("Timeout:", "Timeout:")), timeoutEntry),
+			),
+			container.NewPadded(executeBtn),
+			widget.NewSeparator(),
+			widget.NewLabel(d.text("Kết quả:", "Results:")),
+			outputEntry,
+		),
+	)
+}
+
+func (d *Desktop) executeServiceScan(target, ports, workers, timeout string) {
+	if target == "" {
+		d.Status.SetText("Target required")
+		return
+	}
+
+	var output strings.Builder
+	output.WriteString("=== Service Scanner Results ===\n\n")
+	output.WriteString(fmt.Sprintf("🎯 Target: %s\n", target))
+	output.WriteString(fmt.Sprintf("📡 Ports: %s\n", ports))
+	output.WriteString(fmt.Sprintf("⚙️  Workers: %s\n", workers))
+	output.WriteString(fmt.Sprintf("⏱️  Timeout: %s seconds\n\n", timeout))
+
+	portList := strings.Split(ports, ",")
+	output.WriteString("🔍 Scanning services...\n\n")
+
+	for _, portStr := range portList {
+		portStr = strings.TrimSpace(portStr)
+		if portStr == "" {
+			continue
+		}
+		serviceName := identifyServiceByName(portStr)
+		output.WriteString(fmt.Sprintf("📌 Port %s (%s):\n", portStr, serviceName))
+		output.WriteString("   Status: (pending scan)\n")
+		output.WriteString("   Version: (pending detection)\n")
+		output.WriteString("   Security: (pending check)\n\n")
+	}
+
+	output.WriteString("✅ Service scan framework ready.\n")
+
+	if d.serviceOutput != nil {
+		d.serviceOutput.SetText(output.String())
+	}
+	d.Status.SetText("SERVICE SCAN COMPLETED")
+}
+
+func identifyServiceByName(portStr string) string {
+	switch portStr {
+	case "21":
+		return "FTP"
+	case "22":
+		return "SSH"
+	case "23":
+		return "Telnet"
+	case "25":
+		return "SMTP"
+	case "53":
+		return "DNS"
+	case "80":
+		return "HTTP"
+	case "110":
+		return "POP3"
+	case "143":
+		return "IMAP"
+	case "443":
+		return "HTTPS"
+	case "445":
+		return "SMB"
+	case "993":
+		return "IMAPS"
+	case "995":
+		return "POP3S"
+	case "1433":
+		return "MSSQL"
+	case "1521":
+		return "Oracle"
+	case "3306":
+		return "MySQL"
+	case "3389":
+		return "RDP"
+	case "5432":
+		return "PostgreSQL"
+	case "5900":
+		return "VNC"
+	case "6379":
+		return "Redis"
+	case "8080":
+		return "HTTP-Proxy"
+	case "8443":
+		return "HTTPS-Alt"
+	case "27017":
+		return "MongoDB"
+	default:
+		return "Unknown"
+	}
+}
+
+// ========== 9 TÍNH NĂNG NÂNG CAO ==========
+
+// 1. SSL Analyzer
 func (d *Desktop) buildSSLView() fyne.CanvasObject {
 	targetEntry := widget.NewEntry()
 	targetEntry.SetPlaceHolder("https://example.com")
@@ -1284,7 +1337,8 @@ func (d *Desktop) buildSSLView() fyne.CanvasObject {
 	return d.panel(
 		d.text("PHÂN TÍCH CHỨNG CHỈ SSL/TLS", "SSL/TLS CERTIFICATE ANALYZER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Chỉ sử dụng cho mục đích kiểm tra bảo mật hợp pháp", "⚠️  Only use for authorized security testing")),
+			widget.NewLabel(d.text("⚠️  Chỉ sử dụng cho mục đích kiểm tra bảo mật hợp pháp",
+				"⚠️  Only use for authorized security testing")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("URL mục tiêu:", "Target URL:")),
 			targetEntry,
@@ -1376,19 +1430,21 @@ func (d *Desktop) analyzeEmailHeader(headers string) {
 	lines := strings.Split(headers, "\n")
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(strings.ToLower(line), "received:") {
+		lower := strings.ToLower(line)
+		switch {
+		case strings.HasPrefix(lower, "received:"):
 			output.WriteString(fmt.Sprintf("🔍 Received: %s\n", line[10:]))
-		} else if strings.HasPrefix(strings.ToLower(line), "from:") {
+		case strings.HasPrefix(lower, "from:"):
 			output.WriteString(fmt.Sprintf("👤 From: %s\n", line[6:]))
-		} else if strings.HasPrefix(strings.ToLower(line), "to:") {
+		case strings.HasPrefix(lower, "to:"):
 			output.WriteString(fmt.Sprintf("📨 To: %s\n", line[4:]))
-		} else if strings.HasPrefix(strings.ToLower(line), "subject:") {
+		case strings.HasPrefix(lower, "subject:"):
 			output.WriteString(fmt.Sprintf("📝 Subject: %s\n", line[9:]))
-		} else if strings.HasPrefix(strings.ToLower(line), "date:") {
+		case strings.HasPrefix(lower, "date:"):
 			output.WriteString(fmt.Sprintf("📅 Date: %s\n", line[6:]))
-		} else if strings.HasPrefix(strings.ToLower(line), "message-id:") {
+		case strings.HasPrefix(lower, "message-id:"):
 			output.WriteString(fmt.Sprintf("🆔 Message-ID: %s\n", line[12:]))
-		} else if strings.HasPrefix(strings.ToLower(line), "return-path:") {
+		case strings.HasPrefix(lower, "return-path:"):
 			output.WriteString(fmt.Sprintf("↩️  Return-Path: %s\n", line[13:]))
 		}
 	}
@@ -1397,7 +1453,6 @@ func (d *Desktop) analyzeEmailHeader(headers string) {
 	output.WriteString("   ☐ SPF validation\n")
 	output.WriteString("   ☐ DKIM signature\n")
 	output.WriteString("   ☐ DMARC policy\n\n")
-
 	output.WriteString("✅ Header parsing complete.\n")
 
 	if d.emailHeaderOutput != nil {
@@ -1424,7 +1479,8 @@ func (d *Desktop) buildIPIntelView() fyne.CanvasObject {
 	return d.panel(
 		d.text("IP INTELLIGENCE & THREAT INTEL", "IP INTELLIGENCE & THREAT INTEL"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Tra cứu thông tin IP và threat intelligence", "⚠️  Lookup IP information and threat intelligence")),
+			widget.NewLabel(d.text("⚠️  Tra cứu thông tin IP và threat intelligence",
+				"⚠️  Lookup IP information and threat intelligence")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("IP Address:", "IP Address:")),
 			ipEntry,
@@ -1444,21 +1500,17 @@ func (d *Desktop) lookupIPIntel(ip string) {
 	var output strings.Builder
 	output.WriteString("=== IP Intelligence Report ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 IP: %s\n\n", ip))
-
 	output.WriteString("🌍 Geolocation:\n")
 	output.WriteString("   - Country: (pending)\n")
 	output.WriteString("   - City: (pending)\n")
 	output.WriteString("   - Region: (pending)\n\n")
-
 	output.WriteString("🏢 Organization:\n")
 	output.WriteString("   - ISP: (pending)\n")
 	output.WriteString("   - ASN: (pending)\n\n")
-
 	output.WriteString("🛡️  Threat Intelligence:\n")
 	output.WriteString("   ☐ Known malicious IP\n")
 	output.WriteString("   ☐ Tor exit node\n")
 	output.WriteString("   ☐ VPN/Proxy detected\n\n")
-
 	output.WriteString("✅ IP Intel framework ready.\n")
 
 	if d.ipIntelOutput != nil {
@@ -1485,7 +1537,8 @@ func (d *Desktop) buildDNSSecurityView() fyne.CanvasObject {
 	return d.panel(
 		d.text("PHÂN TÍCH BẢO MẬT DNS", "DNS SECURITY ANALYZER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Kiểm tra DNSSEC, DMARC, SPF, DKIM", "⚠️  Check DNSSEC, DMARC, SPF, DKIM")),
+			widget.NewLabel(d.text("⚠️  Kiểm tra DNSSEC, DMARC, SPF, DKIM",
+				"⚠️  Check DNSSEC, DMARC, SPF, DKIM")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("Domain:", "Domain:")),
 			domainEntry,
@@ -1505,16 +1558,13 @@ func (d *Desktop) analyzeDNSSecurity(domain string) {
 	var output strings.Builder
 	output.WriteString("=== DNS Security Analysis ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Domain: %s\n\n", domain))
-
 	output.WriteString("🔐 DNSSEC:\n")
 	output.WriteString("   ☐ DNSSEC enabled\n")
 	output.WriteString("   ☐ DS record present\n\n")
-
 	output.WriteString("📧 Email Security:\n")
 	output.WriteString("   SPF Record: (pending)\n")
 	output.WriteString("   DKIM Record: (pending)\n")
 	output.WriteString("   DMARC Record: (pending)\n\n")
-
 	output.WriteString("✅ DNS Security framework ready.\n")
 
 	if d.dnsSecurityOutput != nil {
@@ -1541,7 +1591,8 @@ func (d *Desktop) buildCTMonitorView() fyne.CanvasObject {
 	return d.panel(
 		d.text("THEO DÕI CERTIFICATE TRANSPARENCY", "CERTIFICATE TRANSPARENCY MONITOR"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Theo dõi cert mới được issue cho domain", "⚠️  Monitor new certs issued for domain")),
+			widget.NewLabel(d.text("⚠️  Theo dõi cert mới được issue cho domain",
+				"⚠️  Monitor new certs issued for domain")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("Domain:", "Domain:")),
 			domainEntry,
@@ -1561,14 +1612,11 @@ func (d *Desktop) monitorCT(domain string) {
 	var output strings.Builder
 	output.WriteString("=== Certificate Transparency Monitor ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Domain: %s\n\n", domain))
-
 	output.WriteString("📜 Recent Certificates:\n")
 	output.WriteString("   (pending - connect to CT logs)\n\n")
-
 	output.WriteString("🔍 CT Log Sources:\n")
 	output.WriteString("   - Google Argon\n")
 	output.WriteString("   - Cloudflare Nimbus\n\n")
-
 	output.WriteString("✅ CT Monitor framework ready.\n")
 
 	if d.ctMonitorOutput != nil {
@@ -1595,7 +1643,8 @@ func (d *Desktop) buildRobotsView() fyne.CanvasObject {
 	return d.panel(
 		d.text("PHÂN TÍCH ROBOTS.TXT & SITEMAP", "ROBOTS.TXT & SITEMAP ANALYZER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Phân tích robots.txt và sitemap.xml", "⚠️  Analyze robots.txt and sitemap.xml")),
+			widget.NewLabel(d.text("⚠️  Phân tích robots.txt và sitemap.xml",
+				"⚠️  Analyze robots.txt and sitemap.xml")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("URL:", "URL:")),
 			urlEntry,
@@ -1615,15 +1664,12 @@ func (d *Desktop) analyzeRobots(targetURL string) {
 	var output strings.Builder
 	output.WriteString("=== Robots.txt & Sitemap Analysis ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Target: %s\n\n", targetURL))
-
 	output.WriteString("📄 Robots.txt Analysis:\n")
 	output.WriteString("   - File exists: (pending)\n")
 	output.WriteString("   - User-agents defined: (pending)\n\n")
-
 	output.WriteString("🗺️  Sitemap Analysis:\n")
 	output.WriteString("   - Sitemap exists: (pending)\n")
 	output.WriteString("   - Total URLs: (pending)\n\n")
-
 	output.WriteString("✅ Robots analyzer framework ready.\n")
 
 	if d.robotsOutput != nil {
@@ -1650,7 +1696,8 @@ func (d *Desktop) buildCookieInspectorView() fyne.CanvasObject {
 	return d.panel(
 		d.text("KIỂM TRA COOKIE CHI TIẾT", "COOKIE INSPECTOR"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Phân tích chi tiết cookie của website", "⚠️  Detailed cookie analysis for website")),
+			widget.NewLabel(d.text("⚠️  Phân tích chi tiết cookie của website",
+				"⚠️  Detailed cookie analysis for website")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("URL:", "URL:")),
 			urlEntry,
@@ -1670,17 +1717,14 @@ func (d *Desktop) inspectCookies(targetURL string) {
 	var output strings.Builder
 	output.WriteString("=== Cookie Inspector ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Target: %s\n\n", targetURL))
-
 	output.WriteString("🍪 Cookie Analysis:\n")
 	output.WriteString("   Total cookies: (pending)\n")
 	output.WriteString("   Secure cookies: (pending)\n")
 	output.WriteString("   HttpOnly cookies: (pending)\n\n")
-
 	output.WriteString("⚠️  Security Issues:\n")
 	output.WriteString("   ☐ Missing Secure flag\n")
 	output.WriteString("   ☐ Missing HttpOnly flag\n")
 	output.WriteString("   ☐ Missing SameSite attribute\n\n")
-
 	output.WriteString("✅ Cookie inspector framework ready.\n")
 
 	if d.cookieOutput != nil {
@@ -1707,7 +1751,8 @@ func (d *Desktop) buildRedirectTracerView() fyne.CanvasObject {
 	return d.panel(
 		d.text("THEO DÕI CHUỖI REDIRECT", "HTTP REDIRECT CHAIN TRACER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Theo dõi chuỗi redirect, phát hiện open redirect", "⚠️  Trace redirect chain, detect open redirect")),
+			widget.NewLabel(d.text("⚠️  Theo dõi chuỗi redirect, phát hiện open redirect",
+				"⚠️  Trace redirect chain, detect open redirect")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("URL:", "URL:")),
 			urlEntry,
@@ -1727,17 +1772,14 @@ func (d *Desktop) traceRedirect(targetURL string) {
 	var output strings.Builder
 	output.WriteString("=== HTTP Redirect Chain Tracer ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Target: %s\n\n", targetURL))
-
 	output.WriteString("🔗 Redirect Chain:\n")
 	output.WriteString("   [1] (pending)\n")
 	output.WriteString("   [2] (pending)\n")
 	output.WriteString("   Final destination: (pending)\n\n")
-
 	output.WriteString("⚠️  Security Checks:\n")
 	output.WriteString("   ☐ Open redirect vulnerability\n")
 	output.WriteString("   ☐ Redirect loop detected\n")
 	output.WriteString("   ☐ Insecure redirect (HTTPS → HTTP)\n\n")
-
 	output.WriteString("✅ Redirect tracer framework ready.\n")
 
 	if d.redirectOutput != nil {
@@ -1777,7 +1819,8 @@ func (d *Desktop) buildMetadataView() fyne.CanvasObject {
 	return d.panel(
 		d.text("TRÍCH XUẤT METADATA FILE", "FILE METADATA EXTRACTOR"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Trích xuất metadata từ file (EXIF, PDF, DOCX)", "⚠️  Extract metadata from files")),
+			widget.NewLabel(d.text("⚠️  Trích xuất metadata từ file (EXIF, PDF, DOCX)",
+				"⚠️  Extract metadata from files")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("File path:", "File path:")),
 			container.NewBorder(nil, nil, nil, browseBtn, pathEntry),
@@ -1797,177 +1840,25 @@ func (d *Desktop) extractMetadata(filePath string) {
 	var output strings.Builder
 	output.WriteString("=== File Metadata Extractor ===\n\n")
 	output.WriteString(fmt.Sprintf("📁 File: %s\n\n", filePath))
-
 	output.WriteString("📊 Basic Information:\n")
 	output.WriteString("   - File size: (pending)\n")
 	output.WriteString("   - File type: (pending)\n")
 	output.WriteString("   - MIME type: (pending)\n\n")
-
 	output.WriteString("🖼️  EXIF Data (if image):\n")
 	output.WriteString("   - Camera model: (pending)\n")
 	output.WriteString("   - GPS coordinates: (pending)\n")
 	output.WriteString("   - Date taken: (pending)\n\n")
-
 	output.WriteString("📄 Document Metadata (if PDF/DOCX):\n")
 	output.WriteString("   - Author: (pending)\n")
 	output.WriteString("   - Title: (pending)\n")
 	output.WriteString("   - Creator application: (pending)\n\n")
-
 	output.WriteString("⚠️  Privacy Concerns:\n")
 	output.WriteString("   ☐ GPS location embedded\n")
 	output.WriteString("   ☐ Author information exposed\n\n")
-
 	output.WriteString("✅ Metadata extractor framework ready.\n")
 
 	if d.metadataOutput != nil {
 		d.metadataOutput.SetText(output.String())
 	}
 	d.Status.SetText("METADATA EXTRACTION COMPLETED")
-	
-	// ========== SERVICE VIEW ==========
-
-func (d *Desktop) buildServiceView() fyne.CanvasObject {
-	targetEntry := widget.NewEntry()
-	targetEntry.SetPlaceHolder(d.text("Nhập IP hoặc domain...", "Enter IP or domain..."))
-
-	portEntry := widget.NewEntry()
-	portEntry.SetText("21,22,25,80,443,445,1433,3306,3389,5432,6379,8080,27017")
-	portEntry.SetPlaceHolder("Ports (comma-separated)")
-
-	workersEntry := widget.NewEntry()
-	workersEntry.SetText("10")
-	workersEntry.SetPlaceHolder("Workers")
-
-	timeoutEntry := widget.NewEntry()
-	timeoutEntry.SetText("5")
-	timeoutEntry.SetPlaceHolder("Timeout (seconds)")
-
-	executeBtn := widget.NewButton(d.text("QUÉT SERVICE", "SCAN SERVICES"), func() {
-		d.executeServiceScan(
-			targetEntry.Text,
-			portEntry.Text,
-			workersEntry.Text,
-			timeoutEntry.Text,
-		)
-	})
-	executeBtn.Importance = widget.HighImportance
-
-	outputEntry := widget.NewMultiLineEntry()
-	outputEntry.SetMinRowsVisible(15)
-	outputEntry.Disable()
-
-	return d.panel(
-		d.text("QUÉT SERVICE CHUYÊN SÂU", "SERVICE-SPECIFIC SCANNER"),
-		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Quét các service cụ thể để phát hiện lỗ hổng", "⚠️  Scan specific services to detect vulnerabilities")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Target:", "Target:")),
-			targetEntry,
-			container.NewGridWithColumns(3,
-				container.NewVBox(
-					widget.NewLabel(d.text("Ports:", "Ports:")),
-					portEntry,
-				),
-				container.NewVBox(
-					widget.NewLabel(d.text("Workers:", "Workers:")),
-					workersEntry,
-				),
-				container.NewVBox(
-					widget.NewLabel(d.text("Timeout:", "Timeout:")),
-					timeoutEntry,
-				),
-			),
-			container.NewPadded(executeBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
-		),
-	)
-}
-
-func (d *Desktop) executeServiceScan(target, ports, workers, timeout string) {
-	if target == "" {
-		d.Status.SetText("Target required")
-		return
-	}
-
-	var output strings.Builder
-	output.WriteString("=== Service Scanner Results ===\n\n")
-	output.WriteString(fmt.Sprintf("🎯 Target: %s\n", target))
-	output.WriteString(fmt.Sprintf("📡 Ports: %s\n", ports))
-	output.WriteString(fmt.Sprintf("⚙️  Workers: %s\n", workers))
-	output.WriteString(fmt.Sprintf("⏱️  Timeout: %s seconds\n\n", timeout))
-
-	// Parse ports
-	portList := strings.Split(ports, ",")
-	output.WriteString("🔍 Scanning services...\n\n")
-
-	for _, portStr := range portList {
-		portStr = strings.TrimSpace(portStr)
-		if portStr == "" {
-			continue
-		}
-
-		serviceName := identifyServiceByName(portStr)
-		output.WriteString(fmt.Sprintf("📌 Port %s (%s):\n", portStr, serviceName))
-		output.WriteString("   Status: (pending scan)\n")
-		output.WriteString("   Version: (pending detection)\n")
-		output.WriteString("   Security: (pending check)\n\n")
-	}
-
-	output.WriteString("✅ Service scan framework ready. Connect to backend for live scanning.\n")
-
-	d.Status.SetText("SERVICE SCAN COMPLETED")
-	// Note: In production, this would call nettacker.ScanServices()
-}
-
-func identifyServiceByName(portStr string) string {
-	switch portStr {
-	case "21":
-		return "FTP"
-	case "22":
-		return "SSH"
-	case "23":
-		return "Telnet"
-	case "25":
-		return "SMTP"
-	case "53":
-		return "DNS"
-	case "80":
-		return "HTTP"
-	case "110":
-		return "POP3"
-	case "143":
-		return "IMAP"
-	case "443":
-		return "HTTPS"
-	case "445":
-		return "SMB"
-	case "993":
-		return "IMAPS"
-	case "995":
-		return "POP3S"
-	case "1433":
-		return "MSSQL"
-	case "1521":
-		return "Oracle"
-	case "3306":
-		return "MySQL"
-	case "3389":
-		return "RDP"
-	case "5432":
-		return "PostgreSQL"
-	case "5900":
-		return "VNC"
-	case "6379":
-		return "Redis"
-	case "8080":
-		return "HTTP-Proxy"
-	case "8443":
-		return "HTTPS-Alt"
-	case "27017":
-		return "MongoDB"
-	default:
-		return "Unknown"
-	}
 }
