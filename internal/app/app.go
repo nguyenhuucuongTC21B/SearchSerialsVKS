@@ -28,7 +28,7 @@ import (
 	"github.com/nguyenhuucuongTC21B/SearchSerialsVKS/internal/security"
 )
 
-// ========== THEME COLORS ==========
+// ========== THEME ==========
 
 var (
 	colorBgPrimary     = color.NRGBA{R: 248, G: 249, B: 250, A: 255}
@@ -42,7 +42,7 @@ var (
 	colorBorder        = color.NRGBA{R: 226, G: 232, B: 240, A: 255}
 )
 
-// ========== DESKTOP STRUCT ==========
+// ========== DESKTOP ==========
 
 type Desktop struct {
 	App      fyne.App
@@ -92,8 +92,6 @@ type Desktop struct {
 	dbPath     string
 	isScanning bool
 }
-
-// ========== INIT ==========
 
 func New() (*Desktop, error) {
 	a := app.NewWithID("com.searchserialsvks.desktop")
@@ -220,8 +218,10 @@ func (d *Desktop) buildUI() {
 
 	sidebar := d.buildSidebar(language)
 	topbar := d.buildTopBar()
+	footer := d.buildFooter()
+
 	d.Content = container.NewStack(d.buildDashboard())
-	body := container.NewBorder(topbar, d.buildFooter(), sidebar, nil, d.Content)
+	body := container.NewBorder(topbar, footer, sidebar, nil, d.Content)
 	d.Window.SetContent(body)
 	d.showView(d.activeView)
 }
@@ -410,13 +410,13 @@ func (d *Desktop) panel(title string, content fyne.CanvasObject) fyne.CanvasObje
 	titleLabel.TextStyle = fyne.TextStyle{Bold: true}
 	titleLabel.TextSize = 13
 
+	titleContainer := container.NewPadded(titleLabel)
+
+	contentContainer := container.NewPadded(content)
+
 	return container.NewStack(
 		background,
-		container.NewPadded(container.NewBorder(
-			container.NewPadded(titleLabel),
-			nil, nil, nil,
-			content,
-		)),
+		container.NewBorder(titleContainer, nil, nil, nil, contentContainer),
 	)
 }
 
@@ -597,14 +597,15 @@ func (d *Desktop) buildScannerView() fyne.CanvasObject {
 		container.NewHBox(layout.NewSpacer(), startButton),
 	)
 
-	return container.NewVSplit(
-		container.NewVScroll(container.NewVBox(
-			container.NewPadded(singlePanel),
-			container.NewPadded(batchPanel),
-			container.NewPadded(actionBar),
-		)),
-		d.panel(d.text("KẾT QUẢ PHÁT HIỆN", "FINDINGS"), d.FindingsTable),
-	)
+	leftPanel := container.NewVScroll(container.NewVBox(
+		container.NewPadded(singlePanel),
+		container.NewPadded(batchPanel),
+		container.NewPadded(actionBar),
+	))
+
+	rightPanel := d.panel(d.text("KẾT QUẢ PHÁT HIỆN", "FINDINGS"), d.FindingsTable)
+
+	return container.NewHSplit(leftPanel, rightPanel)
 }
 
 func (d *Desktop) startScan() {
@@ -763,12 +764,11 @@ func (d *Desktop) buildHistoryView() fyne.CanvasObject {
 	})
 	clearButton.Importance = widget.DangerImportance
 
+	buttonBar := container.NewPadded(container.NewHBox(refreshButton, clearButton))
+
 	return d.panel(
 		d.text("LỊCH SỬ QUÉT", "SCAN HISTORY"),
-		container.NewBorder(
-			container.NewPadded(container.NewHBox(refreshButton, clearButton)),
-			nil, nil, nil, table,
-		),
+		container.NewBorder(buttonBar, nil, nil, nil, table),
 	)
 }
 
@@ -789,13 +789,17 @@ func (d *Desktop) buildReportsView() fyne.CanvasObject {
 	csvButton.Importance = widget.MediumImportance
 	pdfButton.Importance = widget.MediumImportance
 
+	buttonGrid := container.NewPadded(container.NewGridWithColumns(3, jsonButton, csvButton, pdfButton))
+
+	description := widget.NewLabel(d.text("Xuất kết quả quét hiện tại sang định dạng phù hợp.",
+		"Export current scan results to the required format."))
+
 	return d.panel(
 		d.text("TRUNG TÂM BÁO CÁO", "REPORT CENTER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("Xuất kết quả quét hiện tại sang định dạng phù hợp.",
-				"Export current scan results to the required format.")),
-			container.NewPadded(container.NewGridWithColumns(3, jsonButton, csvButton, pdfButton)),
-			d.Status,
+			container.NewPadded(description),
+			buttonGrid,
+			container.NewPadded(d.Status),
 		),
 	)
 }
@@ -843,13 +847,13 @@ func (d *Desktop) buildSettingsView() fyne.CanvasObject {
 	return d.panel(
 		d.text("CÀI ĐẶT", "SETTINGS"),
 		container.NewVBox(
-			widget.NewLabel(d.text("Ngôn ngữ giao diện", "Interface language")),
-			language,
-			widget.NewSeparator(),
-			dbLabel,
-			authorLabel,
-			widget.NewLabel("0905 666 624"),
-			widget.NewLabel("doremon.dn01@gmail.com"),
+			container.NewPadded(widget.NewLabel(d.text("Ngôn ngữ giao diện", "Interface language"))),
+			container.NewPadded(language),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(dbLabel),
+			container.NewPadded(authorLabel),
+			container.NewPadded(widget.NewLabel("0905 666 624")),
+			container.NewPadded(widget.NewLabel("doremon.dn01@gmail.com")),
 		),
 	)
 }
@@ -894,14 +898,17 @@ func (d *Desktop) buildForensicsView() fyne.CanvasObject {
 	resultsLabel.Wrapping = fyne.TextWrapWord
 	d.forensicsOutput = resultsLabel
 
+	buttonBar := container.NewPadded(container.NewHBox(discoverBtn, auditBtn, exportBtn))
+	resultsContainer := container.NewPadded(resultsLabel)
+
 	return d.panel(
 		d.text("PHÂN TÍCH FORENSICS TRÌNH DUYỆT", "BROWSER FORENSICS ANALYSIS"),
 		container.NewVBox(
-			consentCheck,
-			widget.NewSeparator(),
-			container.NewPadded(container.NewHBox(discoverBtn, auditBtn, exportBtn)),
-			widget.NewSeparator(),
-			container.NewPadded(resultsLabel),
+			container.NewPadded(consentCheck),
+			container.NewPadded(widget.NewSeparator()),
+			buttonBar,
+			container.NewPadded(widget.NewSeparator()),
+			resultsContainer,
 		),
 	)
 }
@@ -996,12 +1003,12 @@ func (d *Desktop) buildReconView() fyne.CanvasObject {
 	return d.panel(
 		d.text("CÔNG CỤ RECONNAISSANCE", "RECONNAISSANCE TOOLS"),
 		container.NewVBox(
-			widget.NewLabel(d.text("Mục tiêu:", "Target:")),
-			targetInput,
-			widget.NewLabel(d.text("Công cụ:", "Tool:")),
-			toolSelect,
+			container.NewPadded(widget.NewLabel(d.text("Mục tiêu:", "Target:"))),
+			container.NewPadded(targetInput),
+			container.NewPadded(widget.NewLabel(d.text("Công cụ:", "Tool:"))),
+			container.NewPadded(toolSelect),
 			container.NewPadded(executeBtn),
-			widget.NewSeparator(),
+			container.NewPadded(widget.NewSeparator()),
 			container.NewPadded(resultsLabel),
 		),
 	)
@@ -1134,13 +1141,13 @@ func (d *Desktop) buildCryptoView() fyne.CanvasObject {
 	return d.panel(
 		d.text("CÔNG CỤ MÃ HÓA & GIẢI MÃ", "CRYPTO & ENCODING TOOLS"),
 		container.NewVBox(
-			widget.NewLabel(d.text("Input:", "Input:")),
-			inputEntry,
-			widget.NewLabel(d.text("Tool:", "Tool:")),
-			toolSelect,
+			container.NewPadded(widget.NewLabel(d.text("Input:", "Input:"))),
+			container.NewPadded(inputEntry),
+			container.NewPadded(widget.NewLabel(d.text("Tool:", "Tool:"))),
+			container.NewPadded(toolSelect),
 			container.NewPadded(executeBtn),
-			widget.NewLabel(d.text("Output:", "Output:")),
-			outputEntry,
+			container.NewPadded(widget.NewLabel(d.text("Output:", "Output:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1212,20 +1219,20 @@ func (d *Desktop) buildServiceView() fyne.CanvasObject {
 	return d.panel(
 		d.text("QUÉT SERVICE CHUYÊN SÂU", "SERVICE-SPECIFIC SCANNER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Quét các service cụ thể để phát hiện lỗ hổng",
-				"⚠️  Scan specific services to detect vulnerabilities")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Target:", "Target:")),
-			targetEntry,
-			container.NewGridWithColumns(3,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Quét các service cụ thể để phát hiện lỗ hổng",
+				"⚠️  Scan specific services to detect vulnerabilities"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Target:", "Target:"))),
+			container.NewPadded(targetEntry),
+			container.NewPadded(container.NewGridWithColumns(3,
 				container.NewVBox(widget.NewLabel(d.text("Ports:", "Ports:")), portEntry),
 				container.NewVBox(widget.NewLabel(d.text("Workers:", "Workers:")), workersEntry),
 				container.NewVBox(widget.NewLabel(d.text("Timeout:", "Timeout:")), timeoutEntry),
-			),
+			)),
 			container.NewPadded(executeBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1337,15 +1344,15 @@ func (d *Desktop) buildSSLView() fyne.CanvasObject {
 	return d.panel(
 		d.text("PHÂN TÍCH CHỨNG CHỈ SSL/TLS", "SSL/TLS CERTIFICATE ANALYZER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Chỉ sử dụng cho mục đích kiểm tra bảo mật hợp pháp",
-				"⚠️  Only use for authorized security testing")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("URL mục tiêu:", "Target URL:")),
-			targetEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Chỉ sử dụng cho mục đích kiểm tra bảo mật hợp pháp",
+				"⚠️  Only use for authorized security testing"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("URL mục tiêu:", "Target URL:"))),
+			container.NewPadded(targetEntry),
 			container.NewPadded(analyzeBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả phân tích:", "Analysis Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả phân tích:", "Analysis Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1406,14 +1413,14 @@ func (d *Desktop) buildEmailHeaderView() fyne.CanvasObject {
 	return d.panel(
 		d.text("PHÂN TÍCH EMAIL HEADER", "EMAIL HEADER ANALYZER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Dán email header vào ô bên dưới", "⚠️  Paste email headers below")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Email Headers:", "Email Headers:")),
-			headerEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Dán email header vào ô bên dưới", "⚠️  Paste email headers below"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Email Headers:", "Email Headers:"))),
+			container.NewPadded(headerEntry),
 			container.NewPadded(analyzeBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1479,15 +1486,15 @@ func (d *Desktop) buildIPIntelView() fyne.CanvasObject {
 	return d.panel(
 		d.text("IP INTELLIGENCE & THREAT INTEL", "IP INTELLIGENCE & THREAT INTEL"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Tra cứu thông tin IP và threat intelligence",
-				"⚠️  Lookup IP information and threat intelligence")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("IP Address:", "IP Address:")),
-			ipEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Tra cứu thông tin IP và threat intelligence",
+				"⚠️  Lookup IP information and threat intelligence"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("IP Address:", "IP Address:"))),
+			container.NewPadded(ipEntry),
 			container.NewPadded(lookupBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1537,15 +1544,15 @@ func (d *Desktop) buildDNSSecurityView() fyne.CanvasObject {
 	return d.panel(
 		d.text("PHÂN TÍCH BẢO MẬT DNS", "DNS SECURITY ANALYZER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Kiểm tra DNSSEC, DMARC, SPF, DKIM",
-				"⚠️  Check DNSSEC, DMARC, SPF, DKIM")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Domain:", "Domain:")),
-			domainEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Kiểm tra DNSSEC, DMARC, SPF, DKIM",
+				"⚠️  Check DNSSEC, DMARC, SPF, DKIM"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Domain:", "Domain:"))),
+			container.NewPadded(domainEntry),
 			container.NewPadded(analyzeBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1591,15 +1598,15 @@ func (d *Desktop) buildCTMonitorView() fyne.CanvasObject {
 	return d.panel(
 		d.text("THEO DÕI CERTIFICATE TRANSPARENCY", "CERTIFICATE TRANSPARENCY MONITOR"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Theo dõi cert mới được issue cho domain",
-				"⚠️  Monitor new certs issued for domain")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Domain:", "Domain:")),
-			domainEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Theo dõi cert mới được issue cho domain",
+				"⚠️  Monitor new certs issued for domain"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Domain:", "Domain:"))),
+			container.NewPadded(domainEntry),
 			container.NewPadded(monitorBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1643,15 +1650,15 @@ func (d *Desktop) buildRobotsView() fyne.CanvasObject {
 	return d.panel(
 		d.text("PHÂN TÍCH ROBOTS.TXT & SITEMAP", "ROBOTS.TXT & SITEMAP ANALYZER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Phân tích robots.txt và sitemap.xml",
-				"⚠️  Analyze robots.txt and sitemap.xml")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("URL:", "URL:")),
-			urlEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Phân tích robots.txt và sitemap.xml",
+				"⚠️  Analyze robots.txt and sitemap.xml"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("URL:", "URL:"))),
+			container.NewPadded(urlEntry),
 			container.NewPadded(analyzeBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1696,15 +1703,15 @@ func (d *Desktop) buildCookieInspectorView() fyne.CanvasObject {
 	return d.panel(
 		d.text("KIỂM TRA COOKIE CHI TIẾT", "COOKIE INSPECTOR"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Phân tích chi tiết cookie của website",
-				"⚠️  Detailed cookie analysis for website")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("URL:", "URL:")),
-			urlEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Phân tích chi tiết cookie của website",
+				"⚠️  Detailed cookie analysis for website"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("URL:", "URL:"))),
+			container.NewPadded(urlEntry),
 			container.NewPadded(inspectBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1751,15 +1758,15 @@ func (d *Desktop) buildRedirectTracerView() fyne.CanvasObject {
 	return d.panel(
 		d.text("THEO DÕI CHUỖI REDIRECT", "HTTP REDIRECT CHAIN TRACER"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Theo dõi chuỗi redirect, phát hiện open redirect",
-				"⚠️  Trace redirect chain, detect open redirect")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("URL:", "URL:")),
-			urlEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Theo dõi chuỗi redirect, phát hiện open redirect",
+				"⚠️  Trace redirect chain, detect open redirect"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("URL:", "URL:"))),
+			container.NewPadded(urlEntry),
 			container.NewPadded(traceBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
@@ -1819,15 +1826,15 @@ func (d *Desktop) buildMetadataView() fyne.CanvasObject {
 	return d.panel(
 		d.text("TRÍCH XUẤT METADATA FILE", "FILE METADATA EXTRACTOR"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Trích xuất metadata từ file (EXIF, PDF, DOCX)",
-				"⚠️  Extract metadata from files")),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("File path:", "File path:")),
-			container.NewBorder(nil, nil, nil, browseBtn, pathEntry),
-			container.NewHBox(extractBtn),
-			widget.NewSeparator(),
-			widget.NewLabel(d.text("Kết quả:", "Results:")),
-			outputEntry,
+			container.NewPadded(widget.NewLabel(d.text("⚠️  Trích xuất metadata từ file (EXIF, PDF, DOCX)",
+				"⚠️  Extract metadata from files"))),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("File path:", "File path:"))),
+			container.NewPadded(container.NewBorder(nil, nil, nil, browseBtn, pathEntry)),
+			container.NewPadded(extractBtn),
+			container.NewPadded(widget.NewSeparator()),
+			container.NewPadded(widget.NewLabel(d.text("Kết quả:", "Results:"))),
+			container.NewPadded(outputEntry),
 		),
 	)
 }
