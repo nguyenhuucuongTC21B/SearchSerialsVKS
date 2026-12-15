@@ -31,28 +31,24 @@ import (
 // ========== ELEGANT LIGHT THEME ==========
 
 var (
-	// Nền chính
-	colorBgPrimary   = color.NRGBA{R: 248, G: 249, B: 250, A: 255} // #F8F9FA
-	colorBgPanel     = color.NRGBA{R: 255, G: 255, B: 255, A: 255} // #FFFFFF
-	colorBgSidebar   = color.NRGBA{R: 252, G: 253, B: 254, A: 255} // #FCFDFE
-	colorBgHover     = color.NRGBA{R: 233, G: 236, B: 239, A: 255} // #E9ECEF
+	colorBgPrimary     = color.NRGBA{R: 248, G: 249, B: 250, A: 255}
+	colorBgPanel       = color.NRGBA{R: 255, G: 255, B: 255, A: 255}
+	colorBgSidebar     = color.NRGBA{R: 252, G: 253, B: 254, A: 255}
+	colorBgHover       = color.NRGBA{R: 233, G: 236, B: 239, A: 255}
 
-	// Chữ
-	colorTextPrimary   = color.NRGBA{R: 26, G: 26, B: 46, A: 255}  // #1A1A2E
-	colorTextSecondary = color.NRGBA{R: 74, G: 85, B: 104, A: 255} // #4A5568
-	colorTextMuted     = color.NRGBA{R: 113, G: 128, B: 150, A: 255} // #718096
+	colorTextPrimary   = color.NRGBA{R: 26, G: 26, B: 46, A: 255}
+	colorTextSecondary = color.NRGBA{R: 74, G: 85, B: 104, A: 255}
+	colorTextMuted     = color.NRGBA{R: 113, G: 128, B: 150, A: 255}
 
-	// Accent trang trọng
-	colorAccentPrimary   = color.NRGBA{R: 30, G: 58, B: 95, A: 255}  // Navy #1E3A5F
-	colorAccentSecondary = color.NRGBA{R: 201, G: 162, B: 39, A: 255} // Gold #C9A227
-	colorAccentSuccess   = color.NRGBA{R: 45, G: 106, B: 79, A: 255}  // Green #2D6A4F
-	colorAccentWarning   = color.NRGBA{R: 212, G: 160, B: 23, A: 255} // Amber #D4A017
-	colorAccentDanger    = color.NRGBA{R: 155, G: 35, B: 53, A: 255}  // Burgundy #9B2335
-	colorAccentInfo      = color.NRGBA{R: 49, G: 130, B: 206, A: 255} // Blue #3182CE
+	colorAccentPrimary   = color.NRGBA{R: 30, G: 58, B: 95, A: 255}
+	colorAccentSecondary = color.NRGBA{R: 201, G: 162, B: 39, A: 255}
+	colorAccentSuccess   = color.NRGBA{R: 45, G: 106, B: 79, A: 255}
+	colorAccentWarning   = color.NRGBA{R: 212, G: 160, B: 23, A: 255}
+	colorAccentDanger    = color.NRGBA{R: 155, G: 35, B: 53, A: 255}
+	colorAccentInfo      = color.NRGBA{R: 49, G: 130, B: 206, A: 255}
 
-	// Border
-	colorBorder = color.NRGBA{R: 226, G: 232, B: 240, A: 255} // #E2E8F0
-	colorBorderLight = color.NRGBA{R: 237, G: 242, B: 247, A: 255} // #EDF2F7
+	colorBorder      = color.NRGBA{R: 226, G: 232, B: 240, A: 255}
+	colorBorderLight = color.NRGBA{R: 237, G: 242, B: 247, A: 255}
 )
 
 // ========== DESKTOP STRUCT ==========
@@ -76,10 +72,10 @@ type Desktop struct {
 	HistoryTable  *widget.Table
 	History       []scanner.ScanResult
 
-	// Output references cho các view
 	reconOutput     *widget.Label
 	cryptoOutput    *widget.Entry
 	forensicsOutput *widget.Label
+
 	httpInspectorOutput *widget.Entry
 	jwtOutput           *widget.Entry
 	passwordOutput      *widget.Entry
@@ -89,7 +85,6 @@ type Desktop struct {
 	checklistOutput     *widget.Entry
 	currentChecklist    []ChecklistItem
 
-	// 9 tính năng mới
 	sslOutput         *widget.Entry
 	emailHeaderOutput *widget.Entry
 	ipIntelOutput     *widget.Entry
@@ -258,10 +253,9 @@ func (d *Desktop) buildUI() {
 	d.showView(d.activeView)
 }
 
-// ========== ELEGANT SIDEBAR WITH GROUPS ==========
+// ========== SIDEBAR ==========
 
 func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
-	// Header với logo
 	logoText := canvas.NewText("SEARCHSERIALS", colorAccentPrimary)
 	logoText.TextSize = 18
 	logoText.TextStyle = fyne.TextStyle{Bold: true}
@@ -270,9 +264,7 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	subtitleText.TextSize = 10
 	subtitleText.TextStyle = fyne.TextStyle{Italic: true}
 
-	header := container.NewPadded(
-		container.NewVBox(logoText, subtitleText),
-	)
+	header := container.NewPadded(container.NewVBox(logoText, subtitleText))
 
 	separator := canvas.NewRectangle(colorBorder)
 	separator.SetMinSize(fyne.NewSize(0, 1))
@@ -280,18 +272,15 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	var items []fyne.CanvasObject
 	items = append(items, header, separator)
 
-	// Nhóm 1: TỔNG QUAN
 	items = append(items, d.buildGroupHeader("◈ TỔNG QUAN", "OVERVIEW"))
 	items = append(items, d.buildNavButton("◈", "Dashboard", "dashboard"))
 	items = append(items, d.buildNavButton("▦", "Báo cáo", "reports"))
 
-	// Nhóm 2: QUÉT & PHÂN TÍCH
 	items = append(items, d.buildGroupHeader("⌖ QUÉT & PHÂN TÍCH", "SCAN & ANALYZE"))
 	items = append(items, d.buildNavButton("⌖", "Web Scanner", "scanner"))
 	items = append(items, d.buildNavButton("⚙", "Nettacker", "nettacker"))
 	items = append(items, d.buildNavButton("◉", "Service Scan", "service"))
 
-	// Nhóm 3: BẢO MẬT & COMPLIANCE
 	items = append(items, d.buildGroupHeader("⚿ BẢO MẬT", "SECURITY"))
 	items = append(items, d.buildNavButton("≡", "HTTP Inspector", "httpinspector"))
 	items = append(items, d.buildNavButton("◈", "JWT Analyzer", "jwt"))
@@ -300,7 +289,6 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	items = append(items, d.buildNavButton("🔒", "SSL Analyzer", "ssl"))
 	items = append(items, d.buildNavButton("⌘", "DNS Security", "dnssecurity"))
 
-	// Nhóm 4: FORENSICS & RECON
 	items = append(items, d.buildGroupHeader("◎ FORENSICS & RECON", "FORENSICS & RECON"))
 	items = append(items, d.buildNavButton("◎", "Browser Forensics", "forensics"))
 	items = append(items, d.buildNavButton("◎", "Network Recon", "recon"))
@@ -308,7 +296,6 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	items = append(items, d.buildNavButton("▤", "File Hash", "filehash"))
 	items = append(items, d.buildNavButton("⊞", "Metadata Extractor", "metadata"))
 
-	// Nhóm 5: PHÂN TÍCH CHUYÊN SÂU
 	items = append(items, d.buildGroupHeader("◌ PHÂN TÍCH CHUYÊN SÂU", "ADVANCED ANALYSIS"))
 	items = append(items, d.buildNavButton("✉", "Email Header", "emailheader"))
 	items = append(items, d.buildNavButton("⊕", "IP Intelligence", "ipintel"))
@@ -317,14 +304,12 @@ func (d *Desktop) buildSidebar(language *widget.Select) fyne.CanvasObject {
 	items = append(items, d.buildNavButton("◐", "Cookie Inspector", "cookie"))
 	items = append(items, d.buildNavButton("↪", "Redirect Tracer", "redirect"))
 
-	// Nhóm 6: CÔNG CỤ & CÀI ĐẶT
 	items = append(items, d.buildGroupHeader("⚙ CÔNG CỤ", "TOOLS & SETTINGS"))
 	items = append(items, d.buildNavButton("⚷", "Crypto Tools", "crypto"))
 	items = append(items, d.buildNavButton("◷", "Lịch sử", "history"))
 	items = append(items, d.buildNavButton("⇄", "So sánh", "diff"))
 	items = append(items, d.buildNavButton("⚙", "Cài đặt", "settings"))
 
-	// Spacer và language
 	items = append(items, layout.NewSpacer())
 	items = append(items, separator)
 	items = append(items, container.NewPadded(
@@ -354,7 +339,7 @@ func (d *Desktop) buildNavButton(icon, label, viewKey string) fyne.CanvasObject 
 	return button
 }
 
-// ========== TOPBAR & FOOTER (GIỮ NGUYÊN BẢN QUYỀN) ==========
+// ========== TOPBAR & FOOTER ==========
 
 func (d *Desktop) buildTopBar() fyne.CanvasObject {
 	title := canvas.NewText(
@@ -369,6 +354,12 @@ func (d *Desktop) buildTopBar() fyne.CanvasObject {
 		widget.NewLabel(d.text("Hệ thống sẵn sàng", "System ready")),
 	)
 	return container.NewBorder(nil, nil, nil, status, title)
+}
+
+func (d *Desktop) buildFooter() fyne.CanvasObject {
+	left := widget.NewLabel(d.text("© Nguyễn Hữu Cường", "© Nguyen Huu Cuong"))
+	right := widget.NewLabel("0905 666 624  •  doremon.dn01@gmail.com")
+	return container.NewBorder(nil, nil, left, right)
 }
 
 // ========== VIEW ROUTING ==========
@@ -438,7 +429,7 @@ func (d *Desktop) showView(view string) {
 	d.Content.Refresh()
 }
 
-// ========== ELEGANT PANEL & CARD ==========
+// ========== PANEL & CARD ==========
 
 func (d *Desktop) panel(title string, content fyne.CanvasObject) fyne.CanvasObject {
 	background := canvas.NewRectangle(colorBgPanel)
@@ -528,11 +519,13 @@ func (d *Desktop) buildDashboard() fyne.CanvasObject {
 		d.FindingsTable,
 	)
 
-	title := widget.NewLabelWithStyle(
+	title := canvas.NewText(
 		d.text("Tổng quan bảo mật", "Security overview"),
-		fyne.TextAlignLeading,
-		fyne.TextStyle{Bold: true},
+		colorAccentPrimary,
 	)
+	title.TextSize = 16
+	title.TextStyle = fyne.TextStyle{Bold: true}
+
 	subtitle := widget.NewLabel(d.text(
 		"Chỉ số quét và phát hiện rủi ro",
 		"Scan activity and risk findings",
@@ -675,11 +668,9 @@ func (d *Desktop) startScan() {
 	}
 
 	targets := []string{}
-
 	if value := strings.TrimSpace(d.URLInput.Text); value != "" {
 		targets = append(targets, value)
 	}
-
 	for _, value := range strings.Split(d.BatchInput.Text, "\n") {
 		value = strings.TrimSpace(value)
 		if value != "" {
@@ -688,7 +679,6 @@ func (d *Desktop) startScan() {
 	}
 
 	targets = scanner.UniqueTargets(targets)
-
 	if len(targets) == 0 {
 		d.Status.SetText("No URL provided")
 		return
@@ -727,14 +717,12 @@ func (d *Desktop) startScan() {
 	go func() {
 		ctx := context.Background()
 		results := d.Scanner.ScanBatch(ctx, targets, 2)
-
 		for _, result := range results {
 			d.Results = append(d.Results, result)
 			if store := d.databaseStore(); store != nil {
 				_ = store.Save(result)
 			}
 		}
-
 		fyne.Do(func() {
 			d.Progress.SetValue(1)
 			d.isScanning = false
@@ -1276,47 +1264,9 @@ func (d *Desktop) executeCryptoTool(input, tool string) {
 	d.Status.SetText("CRYPTO OPERATION COMPLETED")
 }
 
-// ========== PLACEHOLDER VIEWS (giữ nguyên từ code cũ) ==========
-
-func (d *Desktop) buildNettackerView() fyne.CanvasObject {
-	return d.panel("Nettacker", widget.NewLabel("Nettacker modules - xem file nettacker_view.go"))
-}
-
-func (d *Desktop) buildServiceView() fyne.CanvasObject {
-	return d.panel("Service Scan", widget.NewLabel("Service scanner - đang phát triển"))
-}
-
-func (d *Desktop) buildHTTPInspectorView() fyne.CanvasObject {
-	return d.panel("HTTP Inspector", widget.NewLabel("HTTP Inspector - đang phát triển"))
-}
-
-func (d *Desktop) buildJWTView() fyne.CanvasObject {
-	return d.panel("JWT Analyzer", widget.NewLabel("JWT Analyzer - đang phát triển"))
-}
-
-func (d *Desktop) buildPasswordView() fyne.CanvasObject {
-	return d.panel("Password Check", widget.NewLabel("Password Check - đang phát triển"))
-}
-
-func (d *Desktop) buildChecklistView() fyne.CanvasObject {
-	return d.panel("Security Checklist", widget.NewLabel("Checklist - đang phát triển"))
-}
-
-func (d *Desktop) buildWhoisView() fyne.CanvasObject {
-	return d.panel("Whois Lookup", widget.NewLabel("Whois Lookup - đang phát triển"))
-}
-
-func (d *Desktop) buildFileHashView() fyne.CanvasObject {
-	return d.panel("File Hash", widget.NewLabel("File Hash - đang phát triển"))
-}
-
-func (d *Desktop) buildDiffView() fyne.CanvasObject {
-	return d.panel("So sánh", widget.NewLabel("Diff view - đang phát triển"))
-}
-
 // ========== 9 TÍNH NĂNG NÂNG CAO MỚI ==========
 
-// 1. SSL/TLS Certificate Deep Analyzer
+// 1. SSL/TLS Analyzer
 func (d *Desktop) buildSSLView() fyne.CanvasObject {
 	targetEntry := widget.NewEntry()
 	targetEntry.SetPlaceHolder("https://example.com")
@@ -1351,7 +1301,6 @@ func (d *Desktop) analyzeSSL(target string) {
 		d.Status.SetText("URL required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== SSL/TLS Certificate Analysis ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Target: %s\n\n", target))
@@ -1376,10 +1325,7 @@ func (d *Desktop) analyzeSSL(target string) {
 	output.WriteString("   ☐ OCSP stapling enabled\n")
 	output.WriteString("   ☐ Perfect Forward Secrecy\n\n")
 
-	output.WriteString("📊 SAN (Subject Alternative Names):\n")
-	output.WriteString("   (pending analysis)\n\n")
-
-	output.WriteString("✅ Analysis framework ready. Connect to backend for live data.\n")
+	output.WriteString("✅ Analysis framework ready.\n")
 
 	if d.sslOutput != nil {
 		d.sslOutput.SetText(output.String())
@@ -1390,7 +1336,7 @@ func (d *Desktop) analyzeSSL(target string) {
 // 2. Email Header Analyzer
 func (d *Desktop) buildEmailHeaderView() fyne.CanvasObject {
 	headerEntry := widget.NewMultiLineEntry()
-	headerEntry.SetPlaceHolder("Paste email headers here...\n\nReceived: from mail.example.com...\nFrom: sender@example.com\nTo: recipient@example.com\nSubject: Test\nDate: Mon, 1 Jan 2024 00:00:00 +0000")
+	headerEntry.SetPlaceHolder("Paste email headers here...")
 	headerEntry.SetMinRowsVisible(10)
 
 	analyzeBtn := widget.NewButton(d.text("PHÂN TÍCH HEADER", "ANALYZE HEADER"), func() {
@@ -1423,7 +1369,6 @@ func (d *Desktop) analyzeEmailHeader(headers string) {
 		d.Status.SetText("Headers required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== Email Header Analysis ===\n\n")
 	output.WriteString("📧 Header Analysis Results:\n\n")
@@ -1451,11 +1396,9 @@ func (d *Desktop) analyzeEmailHeader(headers string) {
 	output.WriteString("\n🔐 Security Checks:\n")
 	output.WriteString("   ☐ SPF validation\n")
 	output.WriteString("   ☐ DKIM signature\n")
-	output.WriteString("   ☐ DMARC policy\n")
-	output.WriteString("   ☐ No suspicious redirects\n")
-	output.WriteString("   ☐ No spoofed sender\n\n")
+	output.WriteString("   ☐ DMARC policy\n\n")
 
-	output.WriteString("✅ Header parsing complete. Enable backend for full security analysis.\n")
+	output.WriteString("✅ Header parsing complete.\n")
 
 	if d.emailHeaderOutput != nil {
 		d.emailHeaderOutput.SetText(output.String())
@@ -1463,10 +1406,10 @@ func (d *Desktop) analyzeEmailHeader(headers string) {
 	d.Status.SetText("EMAIL HEADER ANALYSIS COMPLETED")
 }
 
-// 3. IP Intelligence & Threat Intel
+// 3. IP Intelligence
 func (d *Desktop) buildIPIntelView() fyne.CanvasObject {
 	ipEntry := widget.NewEntry()
-	ipEntry.SetPlaceHolder("8.8.8.8 hoặc 2001:4860:4860::8888")
+	ipEntry.SetPlaceHolder("8.8.8.8")
 
 	lookupBtn := widget.NewButton(d.text("TRA CỨU IP", "LOOKUP IP"), func() {
 		d.lookupIPIntel(ipEntry.Text)
@@ -1498,7 +1441,6 @@ func (d *Desktop) lookupIPIntel(ip string) {
 		d.Status.SetText("IP required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== IP Intelligence Report ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 IP: %s\n\n", ip))
@@ -1506,28 +1448,18 @@ func (d *Desktop) lookupIPIntel(ip string) {
 	output.WriteString("🌍 Geolocation:\n")
 	output.WriteString("   - Country: (pending)\n")
 	output.WriteString("   - City: (pending)\n")
-	output.WriteString("   - Region: (pending)\n")
-	output.WriteString("   - Latitude/Longitude: (pending)\n")
-	output.WriteString("   - Timezone: (pending)\n\n")
+	output.WriteString("   - Region: (pending)\n\n")
 
 	output.WriteString("🏢 Organization:\n")
 	output.WriteString("   - ISP: (pending)\n")
-	output.WriteString("   - Organization: (pending)\n")
-	output.WriteString("   - ASN: (pending)\n")
-	output.WriteString("   - AS Name: (pending)\n\n")
+	output.WriteString("   - ASN: (pending)\n\n")
 
 	output.WriteString("🛡️  Threat Intelligence:\n")
 	output.WriteString("   ☐ Known malicious IP\n")
 	output.WriteString("   ☐ Tor exit node\n")
-	output.WriteString("   ☐ VPN/Proxy detected\n")
-	output.WriteString("   ☐ Botnet activity\n")
-	output.WriteString("   ☐ Spam source\n")
-	output.WriteString("   ☐ Brute force source\n\n")
+	output.WriteString("   ☐ VPN/Proxy detected\n\n")
 
-	output.WriteString("📊 Reputation Score: (pending)\n")
-	output.WriteString("🔍 Last Seen: (pending)\n\n")
-
-	output.WriteString("✅ IP Intel framework ready. Connect to threat intel APIs.\n")
+	output.WriteString("✅ IP Intel framework ready.\n")
 
 	if d.ipIntelOutput != nil {
 		d.ipIntelOutput.SetText(output.String())
@@ -1535,7 +1467,7 @@ func (d *Desktop) lookupIPIntel(ip string) {
 	d.Status.SetText("IP INTELLIGENCE LOOKUP COMPLETED")
 }
 
-// 4. DNS Security Analyzer
+// 4. DNS Security
 func (d *Desktop) buildDNSSecurityView() fyne.CanvasObject {
 	domainEntry := widget.NewEntry()
 	domainEntry.SetPlaceHolder("example.com")
@@ -1570,37 +1502,20 @@ func (d *Desktop) analyzeDNSSecurity(domain string) {
 		d.Status.SetText("Domain required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== DNS Security Analysis ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Domain: %s\n\n", domain))
 
 	output.WriteString("🔐 DNSSEC:\n")
 	output.WriteString("   ☐ DNSSEC enabled\n")
-	output.WriteString("   ☐ DS record present\n")
-	output.WriteString("   ☐ RRSIG valid\n")
-	output.WriteString("   ☐ NSEC/NSEC3 present\n\n")
+	output.WriteString("   ☐ DS record present\n\n")
 
 	output.WriteString("📧 Email Security:\n")
 	output.WriteString("   SPF Record: (pending)\n")
 	output.WriteString("   DKIM Record: (pending)\n")
-	output.WriteString("   DMARC Record: (pending)\n")
-	output.WriteString("   DMARC Policy: (pending)\n\n")
+	output.WriteString("   DMARC Record: (pending)\n\n")
 
-	output.WriteString("🌐 DNS Records:\n")
-	output.WriteString("   A Records: (pending)\n")
-	output.WriteString("   AAAA Records: (pending)\n")
-	output.WriteString("   MX Records: (pending)\n")
-	output.WriteString("   NS Records: (pending)\n")
-	output.WriteString("   TXT Records: (pending)\n\n")
-
-	output.WriteString("⚠️  Security Issues:\n")
-	output.WriteString("   ☐ No DNSSEC\n")
-	output.WriteString("   ☐ Missing DMARC\n")
-	output.WriteString("   ☐ Weak SPF policy\n")
-	output.WriteString("   ☐ Open resolver\n\n")
-
-	output.WriteString("✅ DNS Security framework ready. Connect to DNS backend.\n")
+	output.WriteString("✅ DNS Security framework ready.\n")
 
 	if d.dnsSecurityOutput != nil {
 		d.dnsSecurityOutput.SetText(output.String())
@@ -1608,7 +1523,7 @@ func (d *Desktop) analyzeDNSSecurity(domain string) {
 	d.Status.SetText("DNS SECURITY ANALYSIS COMPLETED")
 }
 
-// 5. Certificate Transparency Monitor
+// 5. CT Monitor
 func (d *Desktop) buildCTMonitorView() fyne.CanvasObject {
 	domainEntry := widget.NewEntry()
 	domainEntry.SetPlaceHolder("example.com")
@@ -1643,7 +1558,6 @@ func (d *Desktop) monitorCT(domain string) {
 		d.Status.SetText("Domain required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== Certificate Transparency Monitor ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Domain: %s\n\n", domain))
@@ -1653,22 +1567,9 @@ func (d *Desktop) monitorCT(domain string) {
 
 	output.WriteString("🔍 CT Log Sources:\n")
 	output.WriteString("   - Google Argon\n")
-	output.WriteString("   - Cloudflare Nimbus\n")
-	output.WriteString("   - DigiCert Yeti\n")
-	output.WriteString("   - Let's Encrypt Oak\n\n")
+	output.WriteString("   - Cloudflare Nimbus\n\n")
 
-	output.WriteString("📊 Statistics:\n")
-	output.WriteString("   - Total certs issued: (pending)\n")
-	output.WriteString("   - Last 24h: (pending)\n")
-	output.WriteString("   - Last 7 days: (pending)\n")
-	output.WriteString("   - Last 30 days: (pending)\n\n")
-
-	output.WriteString("⚠️  Alerts:\n")
-	output.WriteString("   ☐ Unexpected subdomain cert\n")
-	output.WriteString("   ☐ Cert from unknown CA\n")
-	output.WriteString("   ☐ Short-lived cert detected\n\n")
-
-	output.WriteString("✅ CT Monitor framework ready. Connect to CT log APIs.\n")
+	output.WriteString("✅ CT Monitor framework ready.\n")
 
 	if d.ctMonitorOutput != nil {
 		d.ctMonitorOutput.SetText(output.String())
@@ -1676,7 +1577,7 @@ func (d *Desktop) monitorCT(domain string) {
 	d.Status.SetText("CT MONITOR COMPLETED")
 }
 
-// 6. Robots.txt & Sitemap Analyzer
+// 6. Robots Analyzer
 func (d *Desktop) buildRobotsView() fyne.CanvasObject {
 	urlEntry := widget.NewEntry()
 	urlEntry.SetPlaceHolder("https://example.com")
@@ -1711,30 +1612,19 @@ func (d *Desktop) analyzeRobots(targetURL string) {
 		d.Status.SetText("URL required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== Robots.txt & Sitemap Analysis ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Target: %s\n\n", targetURL))
 
 	output.WriteString("📄 Robots.txt Analysis:\n")
 	output.WriteString("   - File exists: (pending)\n")
-	output.WriteString("   - User-agents defined: (pending)\n")
-	output.WriteString("   - Disallowed paths: (pending)\n")
-	output.WriteString("   - Sitemap references: (pending)\n\n")
+	output.WriteString("   - User-agents defined: (pending)\n\n")
 
 	output.WriteString("🗺️  Sitemap Analysis:\n")
 	output.WriteString("   - Sitemap exists: (pending)\n")
-	output.WriteString("   - Total URLs: (pending)\n")
-	output.WriteString("   - Last modified: (pending)\n")
-	output.WriteString("   - Hidden paths discovered: (pending)\n\n")
+	output.WriteString("   - Total URLs: (pending)\n\n")
 
-	output.WriteString("🔍 Security Findings:\n")
-	output.WriteString("   ☐ Sensitive paths in robots.txt\n")
-	output.WriteString("   ☐ Admin panels exposed\n")
-	output.WriteString("   ☐ Backup files listed\n")
-	output.WriteString("   ☐ API endpoints discovered\n\n")
-
-	output.WriteString("✅ Robots analyzer framework ready. Connect to HTTP backend.\n")
+	output.WriteString("✅ Robots analyzer framework ready.\n")
 
 	if d.robotsOutput != nil {
 		d.robotsOutput.SetText(output.String())
@@ -1777,7 +1667,6 @@ func (d *Desktop) inspectCookies(targetURL string) {
 		d.Status.SetText("URL required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== Cookie Inspector ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Target: %s\n\n", targetURL))
@@ -1785,24 +1674,14 @@ func (d *Desktop) inspectCookies(targetURL string) {
 	output.WriteString("🍪 Cookie Analysis:\n")
 	output.WriteString("   Total cookies: (pending)\n")
 	output.WriteString("   Secure cookies: (pending)\n")
-	output.WriteString("   HttpOnly cookies: (pending)\n")
-	output.WriteString("   SameSite cookies: (pending)\n\n")
+	output.WriteString("   HttpOnly cookies: (pending)\n\n")
 
 	output.WriteString("⚠️  Security Issues:\n")
 	output.WriteString("   ☐ Missing Secure flag\n")
 	output.WriteString("   ☐ Missing HttpOnly flag\n")
-	output.WriteString("   ☐ Missing SameSite attribute\n")
-	output.WriteString("   ☐ Session cookie without Secure\n")
-	output.WriteString("   ☐ Long-lived session cookie\n")
-	output.WriteString("   ☐ Cookie set over HTTP\n\n")
+	output.WriteString("   ☐ Missing SameSite attribute\n\n")
 
-	output.WriteString("📊 Cookie Categories:\n")
-	output.WriteString("   - Session cookies: (pending)\n")
-	output.WriteString("   - Tracking cookies: (pending)\n")
-	output.WriteString("   - Third-party cookies: (pending)\n")
-	output.WriteString("   - Persistent cookies: (pending)\n\n")
-
-	output.WriteString("✅ Cookie inspector framework ready. Connect to HTTP backend.\n")
+	output.WriteString("✅ Cookie inspector framework ready.\n")
 
 	if d.cookieOutput != nil {
 		d.cookieOutput.SetText(output.String())
@@ -1810,7 +1689,7 @@ func (d *Desktop) inspectCookies(targetURL string) {
 	d.Status.SetText("COOKIE INSPECTION COMPLETED")
 }
 
-// 8. HTTP Redirect Chain Tracer
+// 8. Redirect Tracer
 func (d *Desktop) buildRedirectTracerView() fyne.CanvasObject {
 	urlEntry := widget.NewEntry()
 	urlEntry.SetPlaceHolder("https://example.com")
@@ -1845,7 +1724,6 @@ func (d *Desktop) traceRedirect(targetURL string) {
 		d.Status.SetText("URL required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== HTTP Redirect Chain Tracer ===\n\n")
 	output.WriteString(fmt.Sprintf("🎯 Target: %s\n\n", targetURL))
@@ -1853,23 +1731,14 @@ func (d *Desktop) traceRedirect(targetURL string) {
 	output.WriteString("🔗 Redirect Chain:\n")
 	output.WriteString("   [1] (pending)\n")
 	output.WriteString("   [2] (pending)\n")
-	output.WriteString("   [3] (pending)\n")
 	output.WriteString("   Final destination: (pending)\n\n")
-
-	output.WriteString("📊 Redirect Details:\n")
-	output.WriteString("   - Total redirects: (pending)\n")
-	output.WriteString("   - Redirect types: (pending)\n")
-	output.WriteString("   - Cross-domain redirects: (pending)\n")
-	output.WriteString("   - HTTP to HTTPS upgrades: (pending)\n\n")
 
 	output.WriteString("⚠️  Security Checks:\n")
 	output.WriteString("   ☐ Open redirect vulnerability\n")
-	output.WriteString("   ☐ Redirect to malicious site\n")
 	output.WriteString("   ☐ Redirect loop detected\n")
-	output.WriteString("   ☐ Insecure redirect (HTTPS → HTTP)\n")
-	output.WriteString("   ☐ Too many redirects (>10)\n\n")
+	output.WriteString("   ☐ Insecure redirect (HTTPS → HTTP)\n\n")
 
-	output.WriteString("✅ Redirect tracer framework ready. Connect to HTTP backend.\n")
+	output.WriteString("✅ Redirect tracer framework ready.\n")
 
 	if d.redirectOutput != nil {
 		d.redirectOutput.SetText(output.String())
@@ -1880,7 +1749,7 @@ func (d *Desktop) traceRedirect(targetURL string) {
 // 9. Metadata Extractor
 func (d *Desktop) buildMetadataView() fyne.CanvasObject {
 	pathEntry := widget.NewEntry()
-	pathEntry.SetPlaceHolder("/path/to/file.jpg hoặc /path/to/document.pdf")
+	pathEntry.SetPlaceHolder("/path/to/file.jpg")
 
 	browseBtn := widget.NewButton(d.text("CHỌN FILE", "BROWSE FILE"), func() {
 		dialog.ShowFileOpen(func(reader fyne.URIReadCloser, err error) {
@@ -1908,7 +1777,7 @@ func (d *Desktop) buildMetadataView() fyne.CanvasObject {
 	return d.panel(
 		d.text("TRÍCH XUẤT METADATA FILE", "FILE METADATA EXTRACTOR"),
 		container.NewVBox(
-			widget.NewLabel(d.text("⚠️  Trích xuất metadata từ file (EXIF, PDF, DOCX)", "⚠️  Extract metadata from files (EXIF, PDF, DOCX)")),
+			widget.NewLabel(d.text("⚠️  Trích xuất metadata từ file (EXIF, PDF, DOCX)", "⚠️  Extract metadata from files")),
 			widget.NewSeparator(),
 			widget.NewLabel(d.text("File path:", "File path:")),
 			container.NewBorder(nil, nil, nil, browseBtn, pathEntry),
@@ -1925,7 +1794,6 @@ func (d *Desktop) extractMetadata(filePath string) {
 		d.Status.SetText("File path required")
 		return
 	}
-
 	var output strings.Builder
 	output.WriteString("=== File Metadata Extractor ===\n\n")
 	output.WriteString(fmt.Sprintf("📁 File: %s\n\n", filePath))
@@ -1933,33 +1801,23 @@ func (d *Desktop) extractMetadata(filePath string) {
 	output.WriteString("📊 Basic Information:\n")
 	output.WriteString("   - File size: (pending)\n")
 	output.WriteString("   - File type: (pending)\n")
-	output.WriteString("   - MIME type: (pending)\n")
-	output.WriteString("   - Created: (pending)\n")
-	output.WriteString("   - Modified: (pending)\n")
-	output.WriteString("   - Accessed: (pending)\n\n")
+	output.WriteString("   - MIME type: (pending)\n\n")
 
 	output.WriteString("🖼️  EXIF Data (if image):\n")
 	output.WriteString("   - Camera model: (pending)\n")
 	output.WriteString("   - GPS coordinates: (pending)\n")
-	output.WriteString("   - Date taken: (pending)\n")
-	output.WriteString("   - Resolution: (pending)\n")
-	output.WriteString("   - Software used: (pending)\n\n")
+	output.WriteString("   - Date taken: (pending)\n\n")
 
 	output.WriteString("📄 Document Metadata (if PDF/DOCX):\n")
 	output.WriteString("   - Author: (pending)\n")
 	output.WriteString("   - Title: (pending)\n")
-	output.WriteString("   - Creator application: (pending)\n")
-	output.WriteString("   - Creation date: (pending)\n")
-	output.WriteString("   - Modification date: (pending)\n")
-	output.WriteString("   - Page count: (pending)\n\n")
+	output.WriteString("   - Creator application: (pending)\n\n")
 
 	output.WriteString("⚠️  Privacy Concerns:\n")
 	output.WriteString("   ☐ GPS location embedded\n")
-	output.WriteString("   ☐ Author information exposed\n")
-	output.WriteString("   ☐ Software version leaked\n")
-	output.WriteString("   ☐ Hidden comments found\n\n")
+	output.WriteString("   ☐ Author information exposed\n\n")
 
-	output.WriteString("✅ Metadata extractor framework ready. Connect to file analysis backend.\n")
+	output.WriteString("✅ Metadata extractor framework ready.\n")
 
 	if d.metadataOutput != nil {
 		d.metadataOutput.SetText(output.String())
