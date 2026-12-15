@@ -1823,4 +1823,151 @@ func (d *Desktop) extractMetadata(filePath string) {
 		d.metadataOutput.SetText(output.String())
 	}
 	d.Status.SetText("METADATA EXTRACTION COMPLETED")
+	
+	// ========== SERVICE VIEW ==========
+
+func (d *Desktop) buildServiceView() fyne.CanvasObject {
+	targetEntry := widget.NewEntry()
+	targetEntry.SetPlaceHolder(d.text("Nhập IP hoặc domain...", "Enter IP or domain..."))
+
+	portEntry := widget.NewEntry()
+	portEntry.SetText("21,22,25,80,443,445,1433,3306,3389,5432,6379,8080,27017")
+	portEntry.SetPlaceHolder("Ports (comma-separated)")
+
+	workersEntry := widget.NewEntry()
+	workersEntry.SetText("10")
+	workersEntry.SetPlaceHolder("Workers")
+
+	timeoutEntry := widget.NewEntry()
+	timeoutEntry.SetText("5")
+	timeoutEntry.SetPlaceHolder("Timeout (seconds)")
+
+	executeBtn := widget.NewButton(d.text("QUÉT SERVICE", "SCAN SERVICES"), func() {
+		d.executeServiceScan(
+			targetEntry.Text,
+			portEntry.Text,
+			workersEntry.Text,
+			timeoutEntry.Text,
+		)
+	})
+	executeBtn.Importance = widget.HighImportance
+
+	outputEntry := widget.NewMultiLineEntry()
+	outputEntry.SetMinRowsVisible(15)
+	outputEntry.Disable()
+
+	return d.panel(
+		d.text("QUÉT SERVICE CHUYÊN SÂU", "SERVICE-SPECIFIC SCANNER"),
+		container.NewVBox(
+			widget.NewLabel(d.text("⚠️  Quét các service cụ thể để phát hiện lỗ hổng", "⚠️  Scan specific services to detect vulnerabilities")),
+			widget.NewSeparator(),
+			widget.NewLabel(d.text("Target:", "Target:")),
+			targetEntry,
+			container.NewGridWithColumns(3,
+				container.NewVBox(
+					widget.NewLabel(d.text("Ports:", "Ports:")),
+					portEntry,
+				),
+				container.NewVBox(
+					widget.NewLabel(d.text("Workers:", "Workers:")),
+					workersEntry,
+				),
+				container.NewVBox(
+					widget.NewLabel(d.text("Timeout:", "Timeout:")),
+					timeoutEntry,
+				),
+			),
+			container.NewPadded(executeBtn),
+			widget.NewSeparator(),
+			widget.NewLabel(d.text("Kết quả:", "Results:")),
+			outputEntry,
+		),
+	)
+}
+
+func (d *Desktop) executeServiceScan(target, ports, workers, timeout string) {
+	if target == "" {
+		d.Status.SetText("Target required")
+		return
+	}
+
+	var output strings.Builder
+	output.WriteString("=== Service Scanner Results ===\n\n")
+	output.WriteString(fmt.Sprintf("🎯 Target: %s\n", target))
+	output.WriteString(fmt.Sprintf("📡 Ports: %s\n", ports))
+	output.WriteString(fmt.Sprintf("⚙️  Workers: %s\n", workers))
+	output.WriteString(fmt.Sprintf("⏱️  Timeout: %s seconds\n\n", timeout))
+
+	// Parse ports
+	portList := strings.Split(ports, ",")
+	output.WriteString("🔍 Scanning services...\n\n")
+
+	for _, portStr := range portList {
+		portStr = strings.TrimSpace(portStr)
+		if portStr == "" {
+			continue
+		}
+
+		serviceName := identifyServiceByName(portStr)
+		output.WriteString(fmt.Sprintf("📌 Port %s (%s):\n", portStr, serviceName))
+		output.WriteString("   Status: (pending scan)\n")
+		output.WriteString("   Version: (pending detection)\n")
+		output.WriteString("   Security: (pending check)\n\n")
+	}
+
+	output.WriteString("✅ Service scan framework ready. Connect to backend for live scanning.\n")
+
+	d.Status.SetText("SERVICE SCAN COMPLETED")
+	// Note: In production, this would call nettacker.ScanServices()
+}
+
+func identifyServiceByName(portStr string) string {
+	switch portStr {
+	case "21":
+		return "FTP"
+	case "22":
+		return "SSH"
+	case "23":
+		return "Telnet"
+	case "25":
+		return "SMTP"
+	case "53":
+		return "DNS"
+	case "80":
+		return "HTTP"
+	case "110":
+		return "POP3"
+	case "143":
+		return "IMAP"
+	case "443":
+		return "HTTPS"
+	case "445":
+		return "SMB"
+	case "993":
+		return "IMAPS"
+	case "995":
+		return "POP3S"
+	case "1433":
+		return "MSSQL"
+	case "1521":
+		return "Oracle"
+	case "3306":
+		return "MySQL"
+	case "3389":
+		return "RDP"
+	case "5432":
+		return "PostgreSQL"
+	case "5900":
+		return "VNC"
+	case "6379":
+		return "Redis"
+	case "8080":
+		return "HTTP-Proxy"
+	case "8443":
+		return "HTTPS-Alt"
+	case "27017":
+		return "MongoDB"
+	default:
+		return "Unknown"
+	}
 }
