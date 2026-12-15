@@ -357,24 +357,18 @@ func (d *Desktop) buildNavButton(icon, label, viewKey string) fyne.CanvasObject 
 // ========== TOPBAR & FOOTER (GIỮ NGUYÊN BẢN QUYỀN) ==========
 
 func (d *Desktop) buildTopBar() fyne.CanvasObject {
-	title := widget.NewLabelWithStyle(
+	title := canvas.NewText(
 		d.text("TRUNG TÂM QUẢN TRỊ AN TOÀN", "SECURITY CONTROL CENTER"),
-		fyne.TextAlignLeading,
-		fyne.TextStyle{Bold: true, Italic: false},
+		colorAccentPrimary,
 	)
 	title.TextSize = 14
+	title.TextStyle = fyne.TextStyle{Bold: true}
 
 	status := container.NewHBox(
 		canvas.NewText("●", colorAccentSuccess),
 		widget.NewLabel(d.text("Hệ thống sẵn sàng", "System ready")),
 	)
 	return container.NewBorder(nil, nil, nil, status, title)
-}
-
-func (d *Desktop) buildFooter() fyne.CanvasObject {
-	left := widget.NewLabel(d.text("© Nguyễn Hữu Cường", "© Nguyen Huu Cuong"))
-	right := widget.NewLabel("0905 666 624  •  doremon.dn01@gmail.com")
-	return container.NewBorder(nil, nil, left, right)
 }
 
 // ========== VIEW ROUTING ==========
